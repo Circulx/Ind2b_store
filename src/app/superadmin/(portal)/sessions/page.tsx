@@ -5,6 +5,8 @@ import { ROLE_LABEL } from "@/components/admin/roles";
 import { ActionButton, CardHead, Empty, fmtDateTime, hideBelow } from "@/components/superadmin/bits";
 import { Flash } from "@/components/superadmin/flash";
 import { requireSuperAdminPortal } from "@/lib/portals/superadmin";
+import { revealedStoreIds } from "@/lib/security/privacy";
+import { Sealed } from "@/components/superadmin/sealed";
 import { revokeScopeAction, revokeSessionAction } from "@/actions/superadmin-portal";
 import type { Role } from "@/lib/types";
 
@@ -14,7 +16,7 @@ export const metadata = { title: "Active sessions" };
 export default async function Sessions({ searchParams }: { searchParams: Promise<{ tab?: string; ok?: string; error?: string }> }) {
   const [me, sp] = await Promise.all([requireSuperAdminPortal(), searchParams]);
   const tab = sp.tab === "shoppers" ? "shoppers" : "platform";
-  const rows = await listActiveSessionsAll(tab === "shoppers" ? "customer" : "platform");
+  const [rows, open] = await Promise.all([listActiveSessionsAll(tab === "shoppers" ? "customer" : "platform"), revealedStoreIds(me)]);
   const back = `/superadmin/sessions${tab === "shoppers" ? "?tab=shoppers" : ""}`;
   return (
     <div className="flex flex-col gap-5">
@@ -37,8 +39,8 @@ export default async function Sessions({ searchParams }: { searchParams: Promise
             {rows.map((r) => (
               <tr key={r.sid} className="hover:bg-subtle">
                 <Td>
-                  {tab === "platform" ? <Link href={`/superadmin/users/${r.userId}`} className="font-medium text-teal-700">{r.name}</Link> : <span className="font-medium">{r.name}</span>}
-                  <div className="break-all text-xs text-muted">{r.email}</div>
+                  {tab === "platform" ? <Link href={`/superadmin/users/${r.userId}`} className="font-medium text-teal-700">{r.name}</Link> : <span className="font-medium"><Sealed show={open.has(r.storeId)} value={r.name} /></span>}
+                  <div className="break-all text-xs text-muted">{tab === "platform" ? r.email : <Sealed show={open.has(r.storeId)} value={r.email} />}</div>
                   <div className="text-xs text-muted md:hidden">{fmtDateTime(r.lastSeenAt)}{r.ip ? ` · ${r.ip}` : ""}</div>
                 </Td>
                 <Td className={hideBelow.sm}>{tab === "shoppers" ? r.storeName : r.role in ROLE_LABEL ? <StatusPill tone={ROLE_LABEL[r.role as Role].tone} dot={false}>{ROLE_LABEL[r.role as Role].label}</StatusPill> : r.role}</Td>

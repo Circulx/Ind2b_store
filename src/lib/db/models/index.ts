@@ -354,3 +354,23 @@ export const AppModel = (mongoose.models.App as Model<AppDoc> | undefined) ?? mo
   createdAt: { type: Date, default: () => new Date() },
   updatedAt: { type: Date, default: () => new Date() },
 }, opts));
+
+/* ---------------------------------------------------------------- super admin privacy reveals */
+/**
+ * A time-limited permission for ONE super admin session to see ONE store's merchant data in plain form
+ * in the super admin portal (products, prices, orders, customers, discount codes). Created only with a
+ * written reason (also stored in the audit log). MongoDB deletes the document when it expires (TTL).
+ */
+export type PrivacyRevealDoc = { _id: string; sid: string; actorId: string; storeId: string; reason: string; createdAt: Date; expiresAt: Date };
+const PrivacyRevealSchema = new Schema<PrivacyRevealDoc>({
+  _id: { type: String, required: true },
+  sid: { type: String, required: true },
+  actorId: { type: String, required: true },
+  storeId: { type: String, required: true },
+  reason: { type: String, required: true },
+  createdAt: { type: Date, default: () => new Date() },
+  expiresAt: { type: Date, required: true },
+}, opts);
+PrivacyRevealSchema.index({ sid: 1, storeId: 1 });
+PrivacyRevealSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+export const PrivacyRevealModel = (mongoose.models.PrivacyReveal as Model<PrivacyRevealDoc> | undefined) ?? mongoose.model<PrivacyRevealDoc>("PrivacyReveal", PrivacyRevealSchema);

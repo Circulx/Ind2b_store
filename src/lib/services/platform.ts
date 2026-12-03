@@ -349,7 +349,7 @@ export async function listActiveSessionsAll(kind: "platform" | "customer" = "pla
   const stores = kind === "customer" ? await storeNames(rows.map((r) => String(r.storeId ?? ""))) : new Map<string, { name: string; slug: string }>();
   return rows.map((r) => ({
     sid: r._id, userId: r.userId, role: String(r.role), name: who.get(r.userId)?.name ?? "Deleted account", email: who.get(r.userId)?.email ?? "",
-    storeName: r.storeId ? stores.get(r.storeId)?.name ?? r.storeId : "", ip: r.ip ?? "", userAgent: r.userAgent ?? "",
+    storeId: r.storeId ?? "", storeName: r.storeId ? stores.get(r.storeId)?.name ?? r.storeId : "", ip: r.ip ?? "", userAgent: r.userAgent ?? "",
     createdAt: r.createdAt.toISOString(), lastSeenAt: r.lastSeenAt.toISOString(),
   }));
 }

@@ -7,16 +7,19 @@ import { CardHead, DetailList, fmtDateTime, hideBelow } from "@/components/super
 import { Flash } from "@/components/superadmin/flash";
 import { ORDER_STATUS, PAYMENT_STATUS } from "@/lib/types";
 import { requireSuperAdminPortal } from "@/lib/portals/superadmin";
+import { activeReveal } from "@/lib/security/privacy";
+import { RevealPanel, Sealed } from "@/components/superadmin/sealed";
 import { forceOrderStatusAction, setOrderPaymentAction } from "@/actions/superadmin-portal";
 
 export const metadata = { title: "Order" };
 
 /** One order from any store, with status and payment overrides. */
 export default async function OrderControl({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
-  const [, { id }, sp] = await Promise.all([requireSuperAdminPortal(), params, searchParams]);
+  const [session, { id }, sp] = await Promise.all([requireSuperAdminPortal(), params, searchParams]);
   const order = await getAnyOrder(decodeURIComponent(id));
   if (!order) notFound();
-  const store = await getStore(order.storeId);
+  const [store, reveal] = await Promise.all([getStore(order.storeId), activeReveal(session, order.storeId)]);
+  const show = !!reveal;                                    // merchant data of this store revealed for this session
   const here = `/superadmin/orders/${order.id}`;
   const c = order.customer;
   return (
@@ -34,32 +37,33 @@ export default async function OrderControl({ params, searchParams }: { params: P
               <tbody>
                 {order.lines.map((l) => (
                   <tr key={`${l.productId}-${l.variantId}`}>
-                    <Td><div className="font-medium">{l.title}</div><div className="text-xs text-muted">{l.variantTitle}</div></Td>
-                    <Td right className={hideBelow.sm}>{formatINR(l.unitPricePaise, { decimals: true })}</Td>
-                    <Td right>{l.qty}</Td>
-                    <Td right>{formatINR(l.unitPricePaise * l.qty, { decimals: true })}</Td>
+                    <Td><div className="font-medium"><Sealed show={show} value={l.title} /></div><div className="text-xs text-muted"><Sealed show={show} value={l.variantTitle} /></div></Td>
+                    <Td right className={hideBelow.sm}><Sealed show={show} value={l.unitPricePaise} kind="money">{formatINR(l.unitPricePaise, { decimals: true })}</Sealed></Td>
+                    <Td right><Sealed show={show} value={l.qty} kind="number" /></Td>
+                    <Td right><Sealed show={show} value={l.unitPricePaise * l.qty} kind="money">{formatINR(l.unitPricePaise * l.qty, { decimals: true })}</Sealed></Td>
                   </tr>
                 ))}
               </tbody>
             </Table>
             <div className="ml-auto flex w-full max-w-xs flex-col gap-1.5 p-4 text-sm sm:p-5">
-              {([["Subtotal", order.subtotalPaise], ["Shipping", order.shippingPaise], [`Discount${order.discountCode ? ` (${order.discountCode})` : ""}`, -order.discountPaise], ["Tax", order.taxPaise]] as const).map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-4"><span className="text-muted">{k}</span><span className="font-mono tabular">{formatINR(v, { decimals: true })}</span></div>
+              {([["Subtotal", order.subtotalPaise], ["Shipping", order.shippingPaise], [`Discount${order.discountCode && show ? ` (${order.discountCode})` : ""}`, -order.discountPaise], ["Tax", order.taxPaise]] as const).map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4"><span className="text-muted">{k}</span><span className="font-mono tabular"><Sealed show={show} value={v} kind="money">{formatINR(v, { decimals: true })}</Sealed></span></div>
               ))}
-              <div className="flex justify-between gap-4 border-t border-line pt-2 font-display text-base font-bold"><span>Total</span><span className="font-mono tabular">{formatINR(order.totalPaise, { decimals: true })}</span></div>
+              <div className="flex justify-between gap-4 border-t border-line pt-2 font-display text-base font-bold"><span>Total</span><span className="font-mono tabular"><Sealed show={show} value={order.totalPaise} kind="money">{formatINR(order.totalPaise, { decimals: true })}</Sealed></span></div>
             </div>
           </Card>
           <Card className="p-4 sm:p-5">
             <h2 className="mb-3 font-semibold">Customer</h2>
             <DetailList rows={[
-              ["Name", c.name], ["Email", c.email], ["Phone", c.phone || "—"],
-              ["Ship to", `${c.address}, ${c.city} ${c.pincode}, ${c.state}`],
+              ["Name", <Sealed key="n" show={show} value={c.name} />], ["Email", <Sealed key="e" show={show} value={c.email} />], ["Phone", c.phone ? <Sealed key="p" show={show} value={c.phone} /> : "—"],
+              ["Ship to", <Sealed key="s" show={show} value={`${c.address}, ${c.city} ${c.pincode}, ${c.state}`} />],
               ["Account", order.customerId ? <span key="a" className="font-mono text-xs">{order.customerId}</span> : "Guest checkout"],
               ["Order ID", <span key="o" className="break-all font-mono text-xs">{order.id}</span>],
             ]} />
           </Card>
         </div>
         <div className="flex min-w-0 flex-col gap-5">
+          <RevealPanel storeId={order.storeId} reveal={reveal} back={here} />
           <Card className="flex flex-col gap-3 p-4 sm:p-5">
             <h2 className="font-semibold">Order status</h2>
             <p className="text-sm text-muted">Super admin override: any status. Cancelling an unfulfilled order returns its items to stock.</p>

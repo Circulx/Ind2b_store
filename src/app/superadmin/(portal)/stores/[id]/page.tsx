@@ -11,16 +11,19 @@ import { ORDER_STATUS } from "@/lib/types";
 import { KYC_KINDS } from "@/lib/media/kyc";
 import { storeLink } from "@/lib/portals/admin";
 import { requireSuperAdminPortal } from "@/lib/portals/superadmin";
+import { activeReveal } from "@/lib/security/privacy";
+import { RevealPanel, Sealed } from "@/components/superadmin/sealed";
 import { decideStoreKycAction, setStorePlanAction, setStoreStatusAction, storeAppAction, storeDomainAction } from "@/actions/superadmin-portal";
 
 export const metadata = { title: "Store" };
 
 /** One store with complete control: details, status, plan, KYC, domain, plugins, ownership and deletion. */
 export default async function StoreControl({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
-  const [, { id }, sp] = await Promise.all([requireSuperAdminPortal(), params, searchParams]);
+  const [session, { id }, sp] = await Promise.all([requireSuperAdminPortal(), params, searchParams]);
   const store = await getStore(id);
   if (!store) notFound();
-  const [orders, products, owner, counts, apps, plans] = await Promise.all([listOrders(store.id), listProducts(store.id), getUser(store.ownerId), storeCounts(store.id), listApps({ includeInReview: true }), listPlans()]);
+  const [orders, products, owner, counts, apps, plans, reveal] = await Promise.all([listOrders(store.id), listProducts(store.id), getUser(store.ownerId), storeCounts(store.id), listApps({ includeInReview: true }), listPlans(), activeReveal(session, store.id)]);
+  const show = !!reveal;                                    // merchant data of this store revealed for this session
   const here = `/superadmin/stores/${store.id}`;
   const gmv = orders.filter((o) => o.status !== "cancelled" && o.status !== "returned").reduce((a, o) => a + o.totalPaise, 0);
   const statusOf = (appId: string) => apps.find((a) => a.id === appId)?.status ?? "published";
@@ -51,12 +54,19 @@ export default async function StoreControl({ params, searchParams }: { params: P
               ["KYC", <StatusPill key="k" tone={KYC_TONE[store.kyc]!}>{store.kyc.replace("_", " ")}</StatusPill>],
               ["Payments", Object.entries(store.settings.payments).filter(([, v]) => v).map(([k]) => k.toUpperCase()).join(" · ") || "None"],
               ["Contents", `${counts.products} products · ${counts.orders} orders · ${counts.discounts} discount codes · ${counts.shoppers} shopper accounts · ${counts.subscribers} subscribers · ${counts.quotes} quote requests`],
-              ["GMV", formatINR(gmv)],
+              ["GMV", <Sealed key="g" show={show} value={gmv} kind="money">{formatINR(gmv)}</Sealed>],
               ["Created", fmtDate(store.createdAt)],
             ]} />
           </Card>
 
-          <EditStoreForm storeId={store.id} values={{ name: store.name, category: store.category, email: store.settings.email, phone: store.settings.phone, address: store.settings.address, state: store.settings.state, gstin: store.settings.gstin ?? "" }} />
+          {show
+            ? <EditStoreForm storeId={store.id} values={{ name: store.name, category: store.category, email: store.settings.email, phone: store.settings.phone, address: store.settings.address, state: store.settings.state, gstin: store.settings.gstin ?? "" }} />
+            : (
+              <Card className="p-4 sm:p-5">
+                <h2 className="font-semibold">Store details</h2>
+                <p className="mt-1 text-sm text-muted">The store&apos;s contact email, phone, address and GSTIN are encrypted. Use <b className="text-ink">Reveal merchant data</b> to view or edit them.</p>
+              </Card>
+            )}
 
           <Card>
             <CardHead title={`Plugins (${store.installedApps.length} installed)`} sub="Install or remove any plugin on this store. Removing a plugin also removes its page sections." />
@@ -88,10 +98,10 @@ export default async function StoreControl({ params, searchParams }: { params: P
               <tbody>
                 {orders.slice(0, 8).map((o) => (
                   <tr key={o.id} className="hover:bg-subtle">
-                    <Td><Link href={`/superadmin/orders/${o.id}`} className="font-medium text-teal-700">#{o.number}</Link><div className="text-xs text-muted">{o.customer.name}</div></Td>
+                    <Td><Link href={`/superadmin/orders/${o.id}`} className="font-medium text-teal-700">#{o.number}</Link><div className="text-xs text-muted"><Sealed show={show} value={o.customer.name} /></div></Td>
                     <Td className={`whitespace-nowrap text-muted ${hideBelow.sm}`}>{fmtDateTime(o.createdAt)}</Td>
                     <Td><StatusPill tone={ORDER_STATUS[o.status].tone}>{ORDER_STATUS[o.status].label}</StatusPill></Td>
-                    <Td right>{formatINR(o.totalPaise)}</Td>
+                    <Td right><Sealed show={show} value={o.totalPaise} kind="money">{formatINR(o.totalPaise)}</Sealed></Td>
                   </tr>
                 ))}
                 {orders.length === 0 && <Empty colSpan={4}>No orders yet.</Empty>}
@@ -106,10 +116,10 @@ export default async function StoreControl({ params, searchParams }: { params: P
               <tbody>
                 {products.slice(0, 8).map((p) => (
                   <tr key={p.id}>
-                    <Td className="font-medium">{p.title}</Td>
-                    <Td className={`capitalize text-muted ${hideBelow.sm}`}>{p.collection.replace(/-/g, " ")}</Td>
+                    <Td className="font-medium"><Sealed show={show} value={p.title} /></Td>
+                    <Td className={`capitalize text-muted ${hideBelow.sm}`}><Sealed show={show} value={p.collection}>{p.collection.replace(/-/g, " ")}</Sealed></Td>
                     <Td><StatusPill tone={p.status === "active" ? "ok" : "neutral"}>{p.status}</StatusPill></Td>
-                    <Td right>{p.variants.reduce((a, v) => a + v.stock, 0)}</Td>
+                    <Td right><Sealed show={show} value={p.variants.reduce((a, v) => a + v.stock, 0)} kind="number" /></Td>
                   </tr>
                 ))}
                 {products.length === 0 && <Empty colSpan={4}>No products yet.</Empty>}
@@ -120,6 +130,7 @@ export default async function StoreControl({ params, searchParams }: { params: P
 
         {/* ------------------------------------------------ right */}
         <div className="flex min-w-0 flex-col gap-5">
+          <RevealPanel storeId={store.id} reveal={reveal} back={here} />
           <Card className="flex flex-col gap-3 p-4 sm:p-5">
             <h2 className="font-semibold">Store status</h2>
             <p className="text-sm text-muted">Suspended stores show an unavailable page and checkout stops. The merchant keeps dashboard access.</p>
