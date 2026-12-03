@@ -19,6 +19,7 @@ import { deleteUnusedMedia } from "@/lib/media";
 import { ACTIVE_STORE_COOKIE, SESSION_COOKIE, cookieOptions, safeNext, signSession, verifySession } from "@/lib/auth/session";
 import { ipFrom, rateLimit, waitText } from "@/lib/security";
 import { audit } from "@/lib/security/audit";
+import { REVEAL_MINUTES, decryptValue, fingerprint, hideStore, revealStore } from "@/lib/security/privacy";
 import { PORTAL, PORTAL_LOGIN, portalPath, requireSuperAdminPortal, withFlash } from "@/lib/portals/superadmin";
 
 /**
@@ -179,7 +180,8 @@ export async function editStoreAction(id: string, _prev: PortalState, fd: FormDa
   } catch (e) {
     return { error: errText(e) };
   }
-  await audit(s, "store.profile_edited", sid, p.data);
+  // Merchant contact details are not copied into the audit log: only which fields were saved.
+  await audit(s, "store.profile_edited", sid, { name: p.data.name, category: p.data.category, fields: Object.keys(p.data) });
   refresh();
   return { ok: "Store details saved." };
 }
@@ -286,7 +288,7 @@ export async function setProductStatusAction(fd: FormData) {
   if (!p) fail(fd, `${PORTAL}/products`, "not_found");
   const { id: pid, storeId: _s, createdAt: _c, handle: _h, ...rest } = p!;
   await upsertProduct(p!.storeId, { ...rest, id: pid, status: status.data! });
-  await audit(s, status.data === "draft" ? "product.unpublished" : "product.published", pid, { storeId: p!.storeId, title: p!.title });
+  await audit(s, status.data === "draft" ? "product.unpublished" : "product.published", pid, { storeId: p!.storeId });
   refresh();
   done(fd, `${PORTAL}/products`, `product_${status.data}`);
 }
@@ -308,13 +310,42 @@ export async function deleteProductAnyAction(fd: FormData) {
 export async function discountAction(fd: FormData) {
   const s = await requireSuperAdminPortal();
   const id = storeId.safeParse(fd.get("storeId"));
-  const code = z.string().regex(/^[A-Z0-9]{1,20}$/).safeParse(field(fd, "code").toUpperCase());
+  // The portal sends the code encrypted (AES-256-GCM, see lib/security/privacy.ts); a plain "code" is still accepted.
+  const token = field(fd, "codeToken");
+  const rawCode = token ? decryptValue(token) ?? "" : field(fd, "code");
+  const code = z.string().regex(/^[A-Z0-9]{1,20}$/).safeParse(rawCode.toUpperCase());
   const op = z.enum(["toggle", "delete"]).safeParse(fd.get("op"));
   if (!id.success || !code.success || !op.success) fail(fd, `${PORTAL}/discounts`, "invalid");
   if (op.data === "toggle") await toggleDiscount(id.data!, code.data!); else await deleteDiscount(id.data!, code.data!);
-  await audit(s, `discount.${op.data === "toggle" ? "toggled" : "deleted"}`, `${id.data}:${code.data}`);
+  await audit(s, `discount.${op.data === "toggle" ? "toggled" : "deleted"}`, `${id.data}:#${fingerprint(code.data!)}`);
   refresh();
   done(fd, `${PORTAL}/discounts`, `discount_${op.data}`);
+}
+
+/* ================================================================== merchant data privacy */
+/** Reveal one store's merchant data to this super admin session for REVEAL_MINUTES, with a reason (audited). */
+export async function revealStoreDataAction(fd: FormData) {
+  const s = await requireSuperAdminPortal();
+  const id = storeId.safeParse(fd.get("storeId"));
+  if (!id.success) fail(fd, `${PORTAL}/stores`, "invalid");
+  const reason = z.string().trim().min(10).max(300).safeParse(fd.get("reason"));
+  if (!reason.success) fail(fd, `${PORTAL}/stores/${id.data}`, "reveal_reason");
+  if (!(await getStore(id.data!))) fail(fd, `${PORTAL}/stores`, "not_found");
+  const r = await revealStore(s, id.data!, reason.data!);
+  await audit(s, "privacy.revealed", id.data!, { reason: reason.data, minutes: REVEAL_MINUTES, until: r.expiresAt });
+  refresh();
+  done(fd, `${PORTAL}/stores/${id.data}`, "privacy_revealed");
+}
+
+/** Hide (encrypt) a revealed store's data again before the time runs out. */
+export async function hideStoreDataAction(fd: FormData) {
+  const s = await requireSuperAdminPortal();
+  const id = storeId.safeParse(fd.get("storeId"));
+  if (!id.success) fail(fd, `${PORTAL}/stores`, "invalid");
+  await hideStore(s, id.data!);
+  await audit(s, "privacy.hidden", id.data!);
+  refresh();
+  done(fd, `${PORTAL}/stores/${id.data}`, "privacy_hidden");
 }
 
 /* ================================================================== platform accounts */

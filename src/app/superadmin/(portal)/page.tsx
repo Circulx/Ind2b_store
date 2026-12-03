@@ -7,6 +7,8 @@ import { ORDER_STATUS } from "@/lib/types";
 import { navCounts, platformOverview } from "@/lib/services/platform";
 import { recentAudit } from "@/lib/security/audit";
 import { requireSuperAdminPortal } from "@/lib/portals/superadmin";
+import { revealedStoreIds } from "@/lib/security/privacy";
+import { Sealed } from "@/components/superadmin/sealed";
 
 export const metadata = { title: { absolute: "Dashboard · IND2B super admin" } };
 
@@ -21,7 +23,7 @@ const QUICK: { href: string; icon: IconName; label: string; sub: string }[] = [
 
 export default async function SuperAdminHome() {
   const session = await requireSuperAdminPortal();
-  const [o, counts, log] = await Promise.all([platformOverview(), navCounts(), recentAudit(8)]);
+  const [o, counts, log, open] = await Promise.all([platformOverview(), navCounts(), recentAudit(8), revealedStoreIds(session)]);
   const hour = Number(new Date().toLocaleString("en-IN", { hour: "numeric", hour12: false, timeZone: "Asia/Kolkata" }));
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const attention = [
@@ -96,10 +98,10 @@ export default async function SuperAdminHome() {
             <tbody>
               {o.recentOrders.map((r) => (
                 <tr key={r.id} className="hover:bg-subtle">
-                  <Td><Link href={`/superadmin/orders/${r.id}`} className="font-medium text-teal-700">#{r.number}</Link><div className="text-xs text-muted">{r.customer}</div><div className="text-xs text-muted sm:hidden">{r.storeName}</div></Td>
+                  <Td><Link href={`/superadmin/orders/${r.id}`} className="font-medium text-teal-700">#{r.number}</Link><div className="text-xs text-muted"><Sealed show={open.has(r.storeId)} value={r.customer} /></div><div className="text-xs text-muted sm:hidden">{r.storeName}</div></Td>
                   <Td className={hideBelow.sm}>{r.storeName}</Td>
                   <Td><StatusPill tone={ORDER_STATUS[r.status].tone}>{ORDER_STATUS[r.status].label}</StatusPill></Td>
-                  <Td right>{formatINR(r.totalPaise)}</Td>
+                  <Td right><Sealed show={open.has(r.storeId)} value={r.totalPaise} kind="money">{formatINR(r.totalPaise)}</Sealed></Td>
                 </tr>
               ))}
               {o.recentOrders.length === 0 && <Empty colSpan={4}>No orders yet.</Empty>}

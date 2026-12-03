@@ -25,6 +25,7 @@ Nothing is kept in server memory, on the server's disk, or in the browser except
 | Plugin review decision notes | `appreviews` | /admin/apps, /superadmin/plugins | consoles |
 | Newsletter, quote requests | `subscribers`, `quoterequests` | storefront | dashboard |
 | Audit log | `auditlogs` | every staff action and sign-in | /admin/audit, /superadmin/audit |
+| **Super admin "Reveal merchant data" permissions** (NEW) | `privacyreveals` (TTL, 15 min) | /superadmin store or order page → Reveal | every super admin page that shows merchant data |
 
 With `CLOUDINARY_URL` set, image files are on Cloudinary's CDN (recommended for speed) and their details stay in `media`.
 Without it, image files are stored in MongoDB (GridFS). Images that older versions saved on disk are copied into

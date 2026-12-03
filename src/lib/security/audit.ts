@@ -2,6 +2,7 @@ import "server-only";
 import { connectDb } from "../db/connect";
 import { AuditLogModel } from "../db/models";
 import type { Session } from "../types";
+import { redactAuditDetail, redactAuditTarget } from "./privacy";
 
 /** Every admin decision is written to the append-only audit log with the admin's identity. */
 export async function audit(session: Session, action: string, target: string, detail?: Record<string, unknown>) {
@@ -12,10 +13,12 @@ export async function audit(session: Session, action: string, target: string, de
 export async function recentAudit(limit = 20) {
   await connectDb();
   const rows = await AuditLogModel.find().sort({ at: -1 }).limit(limit).lean();
-  return rows.map((r) => ({ id: String(r._id), at: (r.at as Date).toISOString(), actorName: String(r.actorName ?? ""), action: String(r.action ?? ""), target: String(r.target ?? "") }));
+  return rows.map((r) => ({ id: String(r._id), at: (r.at as Date).toISOString(), actorName: String(r.actorName ?? ""), action: String(r.action ?? ""), target: redactAuditTarget(String(r.action ?? ""), String(r.target ?? "")) }));
 }
 
-/** Full audit log for super admins, newest first, optionally filtered by action, target or admin name. */
+/** Full audit log for super admins, newest first, optionally filtered by action, target or admin name.
+ *  Merchant business data inside entries (product titles, customer details, discount codes, store contact
+ *  details) is shown as "[encrypted]" (see lib/security/privacy.ts). */
 export async function listAudit(opts: { q?: string; limit?: number } = {}) {
   await connectDb();
   const q = opts.q?.trim().slice(0, 100);
@@ -24,6 +27,7 @@ export async function listAudit(opts: { q?: string; limit?: number } = {}) {
     .sort({ at: -1 }).limit(Math.min(opts.limit ?? 200, 1000)).lean();
   return rows.map((r) => ({
     id: String(r._id), at: (r.at as Date).toISOString(), actorId: String(r.actorId ?? ""), actorName: String(r.actorName ?? ""),
-    action: String(r.action ?? ""), target: String(r.target ?? ""), detail: r.detail ? JSON.stringify(r.detail).slice(0, 300) : "",
+    action: String(r.action ?? ""), target: redactAuditTarget(String(r.action ?? ""), String(r.target ?? "")),
+    detail: r.detail ? JSON.stringify(redactAuditDetail(String(r.action ?? ""), r.detail)).slice(0, 300) : "",
   }));
 }

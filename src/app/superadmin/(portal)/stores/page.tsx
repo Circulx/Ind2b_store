@@ -5,6 +5,8 @@ import { Card, PageHeader, StatusPill, Table, Td, Th, formatINR } from "@/compon
 import { Empty, FilterBar, KYC_TONE, STORE_TONE, fmtDate, hideBelow } from "@/components/superadmin/bits";
 import { Flash } from "@/components/superadmin/flash";
 import { requireSuperAdminPortal } from "@/lib/portals/superadmin";
+import { revealedStoreIds } from "@/lib/security/privacy";
+import { PrivacyNote, Sealed } from "@/components/superadmin/sealed";
 
 export const metadata = { title: "Stores" };
 
@@ -12,17 +14,18 @@ type SP = { q?: string; status?: string; plan?: string; kyc?: string; ok?: strin
 
 /** Every store on the platform, with filters. Open a store for full control. */
 export default async function Stores({ searchParams }: { searchParams: Promise<SP> }) {
-  const [, sp] = await Promise.all([requireSuperAdminPortal(), searchParams]);
+  const [session, sp] = await Promise.all([requireSuperAdminPortal(), searchParams]);
   const q = (sp.q ?? "").trim().toLowerCase();
   const all = await listAllStores();
   const stores = all.filter((s) =>
     (!q || `${s.name} ${s.slug} ${s.id} ${s.settings.email} ${s.customDomain?.host ?? ""}`.toLowerCase().includes(q)) &&
     (!sp.status || s.status === sp.status) && (!sp.plan || s.plan === sp.plan) && (!sp.kyc || s.kyc === sp.kyc));
-  const [gmv, owners, plans] = await Promise.all([gmvByStore(), userLabels(stores.map((s) => s.ownerId)), listPlans()]);
+  const [gmv, owners, plans, open] = await Promise.all([gmvByStore(), userLabels(stores.map((s) => s.ownerId)), listPlans(), revealedStoreIds(session)]);
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title="Stores" subtitle={`${stores.length} of ${all.length} stores`} />
       <Flash sp={sp} />
+      <PrivacyNote revealed={open.size} />
       <FilterBar q={sp.q} placeholder="Search name, subdomain, domain or email" clearHref="/superadmin/stores" selects={[
         { name: "status", label: "Status", value: sp.status, options: [["active", "Active"], ["setup", "In setup"], ["suspended", "Suspended"]] },
         { name: "plan", label: "Plan", value: sp.plan, options: plans.map((p) => [p.id, p.name]) },
@@ -45,7 +48,7 @@ export default async function Stores({ searchParams }: { searchParams: Promise<S
                   <Td className={`capitalize ${hideBelow.md}`}>{s.plan}</Td>
                   <Td className={hideBelow.md}><StatusPill tone={KYC_TONE[s.kyc]!}>{s.kyc.replace("_", " ")}</StatusPill></Td>
                   <Td><StatusPill tone={STORE_TONE[s.status]!}>{s.status}</StatusPill></Td>
-                  <Td right className={hideBelow.sm}>{formatINR(gmv.get(s.id) ?? 0)}</Td>
+                  <Td right className={hideBelow.sm}><Sealed show={open.has(s.id)} value={gmv.get(s.id) ?? 0} kind="money">{formatINR(gmv.get(s.id) ?? 0)}</Sealed></Td>
                   <Td className={`whitespace-nowrap text-muted ${hideBelow.xl}`}>{fmtDate(s.createdAt)}</Td>
                 </tr>
               );

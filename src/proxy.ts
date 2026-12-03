@@ -1,28 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, bearerToken, verifySession } from "@/lib/auth/session";
 
-/**
- * Runs before every page and API request.
- *
- * 1. Storefront hostnames → /store/[store]
- *      priyahandlooms.ind2b.com/products/x   → /store/priyahandlooms/products/x
- *      priyahandlooms.localhost:3000/...     → same, for local development
- *      www.priyahandlooms.in/...             → /store/_d/... (store looked up by verified custom domain)
- *
- * 2. Access control (checked again in every layout, Server Action and route handler):
- *      /dashboard, /start, /api/uploads           → signed-in store owner
- *      /api/kyc                                   → store owner (own files) or IND2B staff
- *      /admin                                     → IND2B staff: admin or super admin
- *      /superadmin                                → super admin control centre: super admins only
- *      /superadmin/login, /superadmin/forgot-password,
- *      /superadmin/logout                         → public (super admin sign-in, reset and sign-out)
- *      /admin/login, /admin/forgot-password,
- *      /forgot-password, /api/auth/token          → public (sign-in and password reset)
- *    The token is the session cookie or, for /api/*, an `Authorization: Bearer <jwt>` header.
- *
- * 3. Security headers on every response, including a per-request nonce-based
- *    Content-Security-Policy (blocks injected scripts even if HTML were injected).
- */
+
 const isProd = process.env.NODE_ENV === "production";
 const ROOT = (process.env.ROOT_DOMAIN || "ind2b.com").toLowerCase();
 /** Host name of a URL or bare host ("https://x.vercel.app/" → "x.vercel.app"); "" when empty or invalid. */
