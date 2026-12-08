@@ -26,7 +26,9 @@ export default async function Templates({ searchParams }: { searchParams: Promis
           return (
             <Card key={t.id} className="flex flex-col overflow-hidden">
               <div className="flex h-24 items-end gap-2 p-4" style={{ background: t.tokens.background }}>
-                {[t.tokens.primary, t.tokens.accent, t.tokens.text].map((c) => <span key={c} className="size-8 rounded-full border border-black/10" style={{ background: c }} />)}
+                {([["primary", t.tokens.primary], ["accent", t.tokens.accent], ["text", t.tokens.text]] as const).map(([role, c]) => (
+                  <span key={role} className="size-8 rounded-full border border-black/10" style={{ background: c }} />
+                ))}
                 <span className="ml-auto flex gap-1.5">
                   {!active && <StatusPill tone="neutral" dot={false}>Hidden</StatusPill>}
                   <StatusPill tone={t.free ? "ok" : "teal"} dot={false}>{t.free ? "Free" : "Pro"}</StatusPill>

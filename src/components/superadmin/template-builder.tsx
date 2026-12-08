@@ -127,9 +127,15 @@ export function TemplateBuilder({ mode, templateId, initial, ctx }: {
   useEffect(() => {
     const el = pane.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setPaneWidth(e!.contentRect.width));
-    ro.observe(el);
-    return () => ro.disconnect();
+    // Measure on window resize only. ResizeObserver + CSS `zoom` feedback makes the preview blink
+    // (zoom changes layout → scrollbar → width → zoom again).
+    const measure = () => {
+      const next = Math.round(el.clientWidth);
+      setPaneWidth((prev) => (Math.abs(prev - next) < 2 ? prev : next));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
   }, []);
   const scale = Math.min(1, (paneWidth - 2) / WIDTHS[device]);
 
