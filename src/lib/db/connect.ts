@@ -2,15 +2,7 @@ import "server-only";
 import mongoose from "mongoose";
 import { env } from "../config/env";
 
-/**
- * One shared Mongoose connection per server process (cached on globalThis so
- * hot reload in development does not open a new connection on every change).
- *
- * Authentication and TLS come from MONGODB_URI, e.g.
- *   mongodb://ind2b_app:PASSWORD@db-host:27017/?authSource=ind2b
- *   mongodb+srv://ind2b_app:PASSWORD@cluster0.xxxxx.mongodb.net      (Atlas: TLS on by default)
- * Use a database user that only has readWrite on this one database.
- */
+
 type Cache = { conn?: Promise<typeof mongoose> };
 const g = globalThis as unknown as { __ind2bMongo?: Cache };
 const cache: Cache = (g.__ind2bMongo ??= {});
