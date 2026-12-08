@@ -7,7 +7,8 @@ import { z } from "zod";
 import {
   adminSetPassword, createUser, isKnownApp, deleteDiscount, deleteProduct, getProduct, getStore, getUser, installApp, passwordProblem, recordLogin,
   revokeOwnSession, revokeUserSessions, setAppStatus, setCustomerStatus, setStaffRole, setUserStatus, toggleDiscount, uninstallApp, updateStore,
-  isPlanId, updatePlan, upsertProduct, verifyLogin, type OrderStatus, type PaymentStatus,
+  isPlanId, updatePlan, upsertProduct, verifyLogin, createTemplate, updateTemplate, setTemplateActive,
+  type OrderStatus, type PaymentStatus, type Section, type StoreCategory, type ThemeTokens,
 } from "@/lib/services";
 import {
   deleteCustomerAccount, deleteStoreCascade, deleteUserAccount, forceOrderStatus, getAnyOrder, productStoreId, revokeAnySession, revokeSessionsByScope,
@@ -566,4 +567,98 @@ export async function updatePlanAction(planId: string, _prev: PortalState, fd: F
   await audit(s, "plan.updated", planId, r);
   revalidatePath("/", "layout");
   return { ok: `${p.data.name} saved. Pricing pages, merchant settings and both admin consoles now show the new values.` };
+}
+
+/* ================================================================== store templates (MongoDB) */
+const CATEGORIES = ["fashion", "electronics", "grocery", "beauty", "home", "food", "b2b", "other"] as const;
+const COLOUR = z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Use a #RRGGBB colour.");
+const tokensSchema = z.object({
+  primary: COLOUR, accent: COLOUR, background: COLOUR, text: COLOUR, onPrimary: COLOUR, onAccent: COLOUR,
+  radius: z.coerce.number().min(0).max(24),
+  font: z.enum(["sans", "serif", "display"]),
+});
+const sectionSchema = z.object({
+  id: z.string().min(2).max(40),
+  type: z.enum(["announcement", "header", "hero", "featured-products", "collection-list", "image-with-text", "rich-text", "testimonials", "newsletter", "footer", "rfq-form", "reviews", "whatsapp-button"]),
+  hidden: z.boolean().optional(),
+  settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
+});
+const templateBodySchema = z.object({
+  name: z.string().trim().min(2, "Enter the template name.").max(60),
+  tagline: z.string().trim().max(160),
+  bestFor: z.array(z.enum(CATEGORIES)).min(1, "Pick at least one category.").max(6),
+  free: z.boolean(),
+  active: z.boolean(),
+  tokens: tokensSchema,
+  sections: z.array(sectionSchema).min(2, "Add at least two sections.").max(40),
+});
+
+export type TemplateSaveState = { ok?: string; error?: string; fieldErrors?: Record<string, string>; id?: string };
+
+function parseTemplateBody(raw: unknown): { data: z.infer<typeof templateBodySchema> } | { error: string; fieldErrors?: Record<string, string> } {
+  const p = templateBodySchema.safeParse(raw);
+  if (!p.success) {
+    const fieldErrors = Object.fromEntries(p.error.issues.map((i) => [String(i.path[0] ?? "form"), i.message]));
+    return { error: p.error.issues[0]?.message ?? "Check the form and try again.", fieldErrors };
+  }
+  return { data: p.data };
+}
+
+/** Creates a new store template and returns its id so the builder can redirect. */
+export async function createTemplateAction(_prev: TemplateSaveState, payload: unknown): Promise<TemplateSaveState> {
+  const s = await requireSuperAdminPortal();
+  const parsed = parseTemplateBody(payload);
+  if ("error" in parsed) return parsed;
+  try {
+    const t = await createTemplate({
+      name: parsed.data.name, tagline: parsed.data.tagline, bestFor: parsed.data.bestFor as StoreCategory[],
+      free: parsed.data.free, active: parsed.data.active, tokens: parsed.data.tokens as ThemeTokens,
+      sections: parsed.data.sections as Section[],
+    });
+    await audit(s, "template.created", t.id, { name: t.name, free: t.free, sections: t.sections.length });
+    revalidatePath("/", "layout");
+    refresh();
+    return { ok: `Template “${t.name}” created.`, id: t.id };
+  } catch (e) {
+    if (e instanceof Error && e.message === "invalid_id") return { error: "That template id is not valid. Change the name and try again." };
+    if (e instanceof Error && e.message === "id_taken") return { error: "A template with that id already exists. Change the name." };
+    return { error: errText(e) };
+  }
+}
+
+/** Saves edits to an existing template (stores that already use it keep their own copy). */
+export async function updateTemplateAction(id: string, _prev: TemplateSaveState, payload: unknown): Promise<TemplateSaveState> {
+  const s = await requireSuperAdminPortal();
+  if (!/^[a-z][a-z0-9-]{1,39}$/.test(String(id))) return { error: ERR.not_found };
+  const parsed = parseTemplateBody(payload);
+  if ("error" in parsed) return parsed;
+  try {
+    const t = await updateTemplate(id, {
+      name: parsed.data.name, tagline: parsed.data.tagline, bestFor: parsed.data.bestFor as StoreCategory[],
+      free: parsed.data.free, active: parsed.data.active, tokens: parsed.data.tokens as ThemeTokens,
+      sections: parsed.data.sections as Section[],
+    });
+    await audit(s, "template.updated", t.id, { name: t.name, free: t.free, sections: t.sections.length, active: t.active });
+    revalidatePath("/", "layout");
+    refresh();
+    return { ok: `Template “${t.name}” saved.` };
+  } catch (e) {
+    return { error: errText(e) };
+  }
+}
+
+export async function setTemplateActiveAction(fd: FormData) {
+  const s = await requireSuperAdminPortal();
+  const id = z.string().regex(/^[a-z][a-z0-9-]{1,39}$/).safeParse(fd.get("templateId"));
+  const active = z.enum(["true", "false"]).safeParse(fd.get("active"));
+  if (!id.success || !active.success) fail(fd, `${PORTAL}/templates`, "invalid");
+  try {
+    await setTemplateActive(id.data!, active.data === "true");
+    await audit(s, active.data === "true" ? "template.activated" : "template.deactivated", id.data!);
+  } catch (e) {
+    fail(fd, `${PORTAL}/templates`, errKey(e));
+  }
+  revalidatePath("/", "layout");
+  refresh();
+  done(fd, `${PORTAL}/templates`, active.data === "true" ? "template_activated" : "template_deactivated");
 }
