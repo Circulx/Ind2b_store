@@ -105,6 +105,8 @@ export type Theme = { templateId: string; version: number; tokens: ThemeTokens; 
 export type Template = {
   id: string; name: string; tagline: string; bestFor: StoreCategory[]; free: boolean;
   tokens: ThemeTokens; sections: Section[];
+  /** Super admin only: inactive templates stay in MongoDB but are hidden from merchants. */
+  active?: boolean;
 };
 
 /* ------------------------------------------------------------------ Apps (plugins) */
