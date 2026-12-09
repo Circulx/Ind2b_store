@@ -13,10 +13,113 @@ import type { AppDef, Section, StoreCategory, Template, Theme, ThemeTokens } fro
  */
 
 /* ================================================================ templates */
-const toTemplate = (d: Pick<TemplateDoc, "_id" | "name" | "tagline" | "bestFor" | "free" | "tokens" | "sections">): Template => ({
+const toTemplate = (d: Pick<TemplateDoc, "_id" | "name" | "tagline" | "bestFor" | "free" | "tokens" | "sections" | "active">): Template => ({
   id: d._id, name: d.name, tagline: d.tagline ?? "", bestFor: (d.bestFor ?? []) as StoreCategory[], free: d.free !== false,
-  tokens: d.tokens as ThemeTokens, sections: (d.sections ?? []) as Section[],
+  tokens: d.tokens as ThemeTokens, sections: (d.sections ?? []) as Section[], active: d.active !== false,
 });
+
+const SECTION_TYPES = new Set<string>([
+  "announcement", "header", "hero", "featured-products", "collection-list", "image-with-text",
+  "rich-text", "testimonials", "newsletter", "footer", "rfq-form", "reviews", "whatsapp-button",
+]);
+
+const TOKEN_FONTS = new Set(["sans", "serif", "display"]);
+const COLOUR = /^#[0-9A-Fa-f]{6}$/;
+
+/** Handle used as the MongoDB _id: lowercase letters, digits and hyphens. */
+export function templateIdFromName(name: string) {
+  const base = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return base || "template";
+}
+
+function assertTokens(tokens: ThemeTokens): ThemeTokens {
+  if (!COLOUR.test(tokens.primary) || !COLOUR.test(tokens.accent) || !COLOUR.test(tokens.background)
+    || !COLOUR.test(tokens.text) || !COLOUR.test(tokens.onPrimary) || !COLOUR.test(tokens.onAccent)) {
+    throw new Error("invalid_tokens");
+  }
+  if (!TOKEN_FONTS.has(tokens.font)) throw new Error("invalid_tokens");
+  const radius = Math.max(0, Math.min(24, Math.round(Number(tokens.radius) || 0)));
+  return { ...tokens, radius };
+}
+
+function assertSections(sections: Section[]): Section[] {
+  if (!Array.isArray(sections) || sections.length < 2 || sections.length > 40) throw new Error("invalid_sections");
+  const out: Section[] = [];
+  for (const s of sections) {
+    if (!s || typeof s !== "object") throw new Error("invalid_sections");
+    const id = String(s.id ?? "").slice(0, 40);
+    const type = String(s.type ?? "");
+    if (!/^s[A-Za-z0-9_-]{2,40}$/.test(id) && !/^[a-z][a-z0-9_-]{0,39}$/.test(id)) throw new Error("invalid_sections");
+    if (!SECTION_TYPES.has(type)) throw new Error("invalid_sections");
+    const settings: Section["settings"] = {};
+    for (const [k, v] of Object.entries(s.settings ?? {})) {
+      if (!/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(k)) continue;
+      if (typeof v === "string") settings[k] = v.slice(0, k === "items" || k === "body" ? 4000 : 500);
+      else if (typeof v === "number" && Number.isFinite(v)) settings[k] = Math.max(0, Math.min(100, Math.round(v)));
+      else if (typeof v === "boolean") settings[k] = v;
+    }
+    out.push({ id, type: type as Section["type"], ...(s.hidden ? { hidden: true } : {}), settings });
+  }
+  return out;
+}
+
+export type TemplateInput = {
+  name: string; tagline: string; bestFor: StoreCategory[]; free: boolean;
+  tokens: ThemeTokens; sections: Section[]; active?: boolean;
+};
+
+/** Creates a new store template in MongoDB. Id is derived from the name (or an explicit id). */
+export async function createTemplate(input: TemplateInput & { id?: string }): Promise<Template> {
+  await ensureTemplates();
+  const name = input.name.trim().slice(0, 60);
+  if (name.length < 2) throw new Error("invalid_name");
+  let id = (input.id?.trim() || templateIdFromName(name)).toLowerCase();
+  if (!/^[a-z][a-z0-9-]{1,39}$/.test(id)) throw new Error("invalid_id");
+  if (await TemplateModel.exists({ _id: id })) {
+    // Keep the handle unique: aarambh → aarambh-2, aarambh-3, …
+    let n = 2;
+    while (n < 100 && (await TemplateModel.exists({ _id: `${id}-${n}` }))) n += 1;
+    if (n >= 100) throw new Error("id_taken");
+    id = `${id}-${n}`;
+  }
+  const tokens = assertTokens(input.tokens);
+  const sections = assertSections(input.sections);
+  const bestFor = [...new Set(input.bestFor)].slice(0, 6) as StoreCategory[];
+  const now = new Date();
+  const order = ((await TemplateModel.findOne({}, { order: 1 }).sort({ order: -1 }).lean())?.order ?? 0) + 1;
+  await TemplateModel.create({
+    _id: id, name, tagline: input.tagline.trim().slice(0, 160), bestFor, free: !!input.free,
+    tokens, sections, order, active: input.active !== false, createdAt: now, updatedAt: now,
+  });
+  return (await getTemplate(id))!;
+}
+
+/** Updates an existing template. Stores that already copied it keep their own theme. */
+export async function updateTemplate(id: string, input: TemplateInput): Promise<Template> {
+  await ensureTemplates();
+  const existing = await TemplateModel.findById(String(id)).lean();
+  if (!existing) throw new Error("not_found");
+  const name = input.name.trim().slice(0, 60);
+  if (name.length < 2) throw new Error("invalid_name");
+  const tokens = assertTokens(input.tokens);
+  const sections = assertSections(input.sections);
+  const bestFor = [...new Set(input.bestFor)].slice(0, 6) as StoreCategory[];
+  await TemplateModel.updateOne({ _id: existing._id }, {
+    $set: {
+      name, tagline: input.tagline.trim().slice(0, 160), bestFor, free: !!input.free,
+      tokens, sections, active: input.active !== false, updatedAt: new Date(),
+    },
+  });
+  return (await getTemplate(existing._id))!;
+}
+
+/** Soft-hide (or restore) a template from merchant galleries without deleting it. */
+export async function setTemplateActive(id: string, active: boolean): Promise<Template> {
+  await ensureTemplates();
+  const res = await TemplateModel.updateOne({ _id: String(id) }, { $set: { active: !!active, updatedAt: new Date() } });
+  if (res.matchedCount === 0) throw new Error("not_found");
+  return (await getTemplate(String(id)))!;
+}
 
 async function ensureTemplates() {
   await connectDb();

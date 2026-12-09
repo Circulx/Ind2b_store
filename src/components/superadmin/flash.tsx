@@ -42,6 +42,8 @@ const OK: Record<string, string> = {
   bulk_everyone: "Everyone except you was signed out.",
   privacy_revealed: "Merchant data of this store is revealed to you for 15 minutes. The reason was recorded in the audit log.",
   privacy_hidden: "Merchant data of this store is encrypted again.",
+  template_activated: "Template is visible to merchants again.",
+  template_deactivated: "Template hidden from merchants. Stores that already use it are unchanged.",
 };
 
 const ERROR: Record<string, string> = {

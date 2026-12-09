@@ -17,7 +17,10 @@ export * from "./sessions";
 export * from "./customers";
 export * from "./otp";
 export * from "./carts";
-export { listTemplates, getTemplate, themeFromTemplate, listAllApps, findApp, isKnownApp, setAppStatus } from "./catalog";
+export {
+  listTemplates, getTemplate, themeFromTemplate, createTemplate, updateTemplate, setTemplateActive, templateIdFromName,
+  listAllApps, findApp, isKnownApp, setAppStatus,
+} from "./catalog";
 
 /**
  * Data access for the whole app, on MongoDB (Mongoose).
