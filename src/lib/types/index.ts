@@ -96,10 +96,19 @@ export type Discount = { code: string; type: "percent" | "fixed"; value: number;
 export type SectionType =
   | "announcement" | "header" | "hero" | "featured-products" | "collection-list" | "image-with-text"
   | "rich-text" | "testimonials" | "newsletter" | "footer"
+  | "slideshow" | "promo-cards" | "trust-badges" | "countdown" | "faq" | "logo-cloud"
+  | "multi-column" | "video" | "contact-form" | "map" | "cta-banner" | "stats" | "gallery"
+  | "shipping-banner" | "spacer"
   // provided by apps (plugins):
   | "rfq-form" | "reviews" | "whatsapp-button";
 export type Section = { id: string; type: SectionType; hidden?: boolean; settings: Record<string, string | number | boolean> };
-export type ThemeTokens = { primary: string; accent: string; background: string; text: string; onPrimary: string; onAccent: string; radius: number; font: "sans" | "serif" | "display" };
+export type ThemeFont = "sans" | "serif" | "display" | "rounded" | "mono";
+export type ThemeCardStyle = "flat" | "bordered" | "elevated";
+export type ThemeTokens = {
+  primary: string; accent: string; background: string; text: string; onPrimary: string; onAccent: string;
+  surface: string; muted: string; border: string;
+  radius: number; font: ThemeFont; cardStyle: ThemeCardStyle;
+};
 export type Theme = { templateId: string; version: number; tokens: ThemeTokens; sections: Section[] };
 
 export type Template = {

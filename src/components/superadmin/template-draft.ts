@@ -1,5 +1,6 @@
 import type { Section, StoreCategory, Template, ThemeTokens } from "@/lib/types";
 import { SECTION_DEFAULTS } from "@/components/sections";
+import { normalizeTokens } from "@/lib/theme-tokens";
 
 export type TemplateDraft = {
   name: string; tagline: string; bestFor: StoreCategory[]; free: boolean; active: boolean;
@@ -8,11 +9,16 @@ export type TemplateDraft = {
 
 const newId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+const DEFAULT_TOKENS: ThemeTokens = normalizeTokens({
+  primary: "#0B5F5C", accent: "#E07B22", background: "#FFFFFF", text: "#16202A",
+  onPrimary: "#FFFFFF", onAccent: "#16202A", radius: 8, font: "sans",
+});
+
 /** Starter layout taken from the existing Aarambh-style free templates. */
 export function defaultTemplateDraft(): TemplateDraft {
   return {
     name: "", tagline: "", bestFor: ["other"], free: true, active: true,
-    tokens: { primary: "#0B5F5C", accent: "#E07B22", background: "#FFFFFF", text: "#16202A", onPrimary: "#FFFFFF", onAccent: "#16202A", radius: 8, font: "sans" },
+    tokens: { ...DEFAULT_TOKENS },
     sections: [
       { id: newId(), type: "announcement", settings: { ...SECTION_DEFAULTS.announcement } },
       { id: newId(), type: "header", settings: { ...SECTION_DEFAULTS.header } },
@@ -29,7 +35,7 @@ export function draftFromTemplate(t: Template): TemplateDraft {
   return {
     name: t.name, tagline: t.tagline, bestFor: t.bestFor.length ? [...t.bestFor] : ["other"],
     free: t.free, active: t.active !== false,
-    tokens: { ...t.tokens },
+    tokens: normalizeTokens(t.tokens),
     sections: t.sections.map((s) => ({ ...s, settings: { ...s.settings } })),
   };
 }

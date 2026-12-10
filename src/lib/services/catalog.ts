@@ -3,6 +3,7 @@ import { APPS as DEFAULT_APPS, TEMPLATES as DEFAULT_TEMPLATES } from "../db/cata
 import { connectDb } from "../db/connect";
 import { AppModel, AppReviewModel, TemplateModel, type AppDoc, type TemplateDoc } from "../db/models";
 import type { AppDef, Section, StoreCategory, Template, Theme, ThemeTokens } from "../types";
+import { normalizeTokens } from "../theme-tokens";
 
 /**
  * Store templates and the plugin catalogue, stored in MongoDB (collections "templates" and "apps").
@@ -15,16 +16,22 @@ import type { AppDef, Section, StoreCategory, Template, Theme, ThemeTokens } fro
 /* ================================================================ templates */
 const toTemplate = (d: Pick<TemplateDoc, "_id" | "name" | "tagline" | "bestFor" | "free" | "tokens" | "sections" | "active">): Template => ({
   id: d._id, name: d.name, tagline: d.tagline ?? "", bestFor: (d.bestFor ?? []) as StoreCategory[], free: d.free !== false,
-  tokens: d.tokens as ThemeTokens, sections: (d.sections ?? []) as Section[], active: d.active !== false,
+  tokens: normalizeTokens(d.tokens as ThemeTokens), sections: (d.sections ?? []) as Section[], active: d.active !== false,
 });
 
 const SECTION_TYPES = new Set<string>([
   "announcement", "header", "hero", "featured-products", "collection-list", "image-with-text",
-  "rich-text", "testimonials", "newsletter", "footer", "rfq-form", "reviews", "whatsapp-button",
+  "rich-text", "testimonials", "newsletter", "footer",
+  "slideshow", "promo-cards", "trust-badges", "countdown", "faq", "logo-cloud",
+  "multi-column", "video", "contact-form", "map", "cta-banner", "stats", "gallery",
+  "shipping-banner", "spacer",
+  "rfq-form", "reviews", "whatsapp-button",
 ]);
 
-const TOKEN_FONTS = new Set(["sans", "serif", "display"]);
+const TOKEN_FONTS = new Set(["sans", "serif", "display", "rounded", "mono"]);
+const TOKEN_CARDS = new Set(["flat", "bordered", "elevated"]);
 const COLOUR = /^#[0-9A-Fa-f]{6}$/;
+const LONG_SETTING_KEYS = new Set(["items", "body", "slides", "cards", "columns", "logos", "images", "address", "menu", "links"]);
 
 /** Handle used as the MongoDB _id: lowercase letters, digits and hyphens. */
 export function templateIdFromName(name: string) {
@@ -37,9 +44,13 @@ function assertTokens(tokens: ThemeTokens): ThemeTokens {
     || !COLOUR.test(tokens.text) || !COLOUR.test(tokens.onPrimary) || !COLOUR.test(tokens.onAccent)) {
     throw new Error("invalid_tokens");
   }
+  const surface = COLOUR.test(tokens.surface) ? tokens.surface : tokens.background;
+  const muted = COLOUR.test(tokens.muted) ? tokens.muted : "#6B7280";
+  const border = COLOUR.test(tokens.border) ? tokens.border : "#E5E7EB";
   if (!TOKEN_FONTS.has(tokens.font)) throw new Error("invalid_tokens");
+  const cardStyle = TOKEN_CARDS.has(tokens.cardStyle) ? tokens.cardStyle : "flat";
   const radius = Math.max(0, Math.min(24, Math.round(Number(tokens.radius) || 0)));
-  return { ...tokens, radius };
+  return { ...tokens, surface, muted, border, cardStyle, radius };
 }
 
 function assertSections(sections: Section[]): Section[] {
@@ -54,7 +65,7 @@ function assertSections(sections: Section[]): Section[] {
     const settings: Section["settings"] = {};
     for (const [k, v] of Object.entries(s.settings ?? {})) {
       if (!/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(k)) continue;
-      if (typeof v === "string") settings[k] = v.slice(0, k === "items" || k === "body" ? 4000 : 500);
+      if (typeof v === "string") settings[k] = v.slice(0, LONG_SETTING_KEYS.has(k) ? 4000 : 500);
       else if (typeof v === "number" && Number.isFinite(v)) settings[k] = Math.max(0, Math.min(100, Math.round(v)));
       else if (typeof v === "boolean") settings[k] = v;
     }

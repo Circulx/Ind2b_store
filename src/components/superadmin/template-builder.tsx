@@ -6,6 +6,7 @@ import type { Section, SectionType, StoreCategory, ThemeTokens } from "@/lib/typ
 import {
   SECTION_DEFAULTS, SECTION_LABELS, SECTION_REQUIRES_APP, SectionView, themeStyle, type SectionContext,
 } from "@/components/sections";
+import { CARD_STYLE_OPTIONS, FONT_OPTIONS, SECTION_BUILDER_FIELDS, TOKEN_COLOUR_FIELDS } from "@/components/sections/builder-fields";
 import { Button, Icon, cn, type IconName } from "@/components/ui";
 import { createTemplateAction, updateTemplateAction, type TemplateSaveState } from "@/actions/superadmin-portal";
 import type { TemplateDraft } from "./template-draft";
@@ -18,28 +19,8 @@ const CATEGORIES: { id: StoreCategory; label: string }[] = [
   { id: "beauty", label: "Beauty" }, { id: "home", label: "Home" }, { id: "food", label: "Food" },
   { id: "b2b", label: "B2B" }, { id: "other", label: "Other" },
 ];
-
-const FIELDS: Record<string, { label: string; kind: "text" | "textarea" | "number" | "select"; options?: [string, string][]; hint?: string }> = {
-  text: { label: "Text", kind: "text" },
-  menu: { label: "Menu items", kind: "text", hint: "Separate items with |" },
-  heading: { label: "Heading", kind: "text" },
-  subheading: { label: "Subheading", kind: "textarea" },
-  body: { label: "Text", kind: "textarea" },
-  cta: { label: "Button label", kind: "text" },
-  image: { label: "Placeholder label", kind: "text", hint: "Shown while no image URL is set." },
-  imageUrl: { label: "Image URL (optional)", kind: "text", hint: "Public image URL for the preview. Merchants can replace it later." },
-  layout: { label: "Layout", kind: "select", options: [["split", "Split — text and image"], ["full", "Full-width image"], ["centered", "Centred text"]] },
-  imageSide: { label: "Image position", kind: "select", options: [["left", "Left"], ["right", "Right"]] },
-  count: { label: "Products to show", kind: "number" },
-  collection: { label: "Collection", kind: "text", hint: "all, or a collection handle" },
-  items: { label: "Testimonials", kind: "textarea", hint: "quote|name, separated by ;" },
-  phone: { label: "WhatsApp number", kind: "text", hint: "Leave empty to use the store phone" },
-};
-
-const TOKEN_COLOURS: [keyof ThemeTokens, string][] = [
-  ["primary", "Primary (buttons, bars)"], ["onPrimary", "Text on primary"], ["accent", "Accent (badges, highlights)"],
-  ["onAccent", "Text on accent"], ["background", "Page background"], ["text", "Body text"],
-];
+const FIELDS = SECTION_BUILDER_FIELDS;
+const TOKEN_COLOURS = TOKEN_COLOUR_FIELDS;
 
 const CORE_SECTIONS = (Object.keys(SECTION_LABELS) as SectionType[]).filter((t) => !SECTION_REQUIRES_APP[t]);
 const PLUGIN_SECTIONS = (Object.keys(SECTION_LABELS) as SectionType[]).filter((t) => !!SECTION_REQUIRES_APP[t]);
@@ -243,7 +224,13 @@ export function TemplateBuilder({ mode, templateId, initial, ctx }: {
               <label className="flex flex-col gap-1.5 text-sm">
                 <span>Heading font</span>
                 <select value={draft.tokens.font} onChange={(e) => commit((d) => ({ ...d, tokens: { ...d.tokens, font: e.target.value as ThemeTokens["font"] } }))} className="h-10 rounded-control border border-control bg-surface px-2">
-                  <option value="sans">Sans — clean and modern</option><option value="serif">Serif — editorial</option><option value="display">Display — bold</option>
+                  {FONT_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1.5 text-sm">
+                <span>Card style</span>
+                <select value={draft.tokens.cardStyle} onChange={(e) => commit((d) => ({ ...d, tokens: { ...d.tokens, cardStyle: e.target.value as ThemeTokens["cardStyle"] } }))} className="h-10 rounded-control border border-control bg-surface px-2">
+                  {CARD_STYLE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
               </label>
             </div>

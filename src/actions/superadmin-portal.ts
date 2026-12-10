@@ -574,12 +574,21 @@ const CATEGORIES = ["fashion", "electronics", "grocery", "beauty", "home", "food
 const COLOUR = z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Use a #RRGGBB colour.");
 const tokensSchema = z.object({
   primary: COLOUR, accent: COLOUR, background: COLOUR, text: COLOUR, onPrimary: COLOUR, onAccent: COLOUR,
+  surface: COLOUR, muted: COLOUR, border: COLOUR,
   radius: z.coerce.number().min(0).max(24),
-  font: z.enum(["sans", "serif", "display"]),
+  font: z.enum(["sans", "serif", "display", "rounded", "mono"]),
+  cardStyle: z.enum(["flat", "bordered", "elevated"]),
 });
 const sectionSchema = z.object({
   id: z.string().min(2).max(40),
-  type: z.enum(["announcement", "header", "hero", "featured-products", "collection-list", "image-with-text", "rich-text", "testimonials", "newsletter", "footer", "rfq-form", "reviews", "whatsapp-button"]),
+  type: z.enum([
+    "announcement", "header", "hero", "featured-products", "collection-list", "image-with-text",
+    "rich-text", "testimonials", "newsletter", "footer",
+    "slideshow", "promo-cards", "trust-badges", "countdown", "faq", "logo-cloud",
+    "multi-column", "video", "contact-form", "map", "cta-banner", "stats", "gallery",
+    "shipping-banner", "spacer",
+    "rfq-form", "reviews", "whatsapp-button",
+  ]),
   hidden: z.boolean().optional(),
   settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
 });
