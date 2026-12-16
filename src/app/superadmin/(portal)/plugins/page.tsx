@@ -1,9 +1,10 @@
 import { listAllStores, listApps } from "@/lib/services";
-import { Button, Card, Input, PageHeader, StatusPill, Table, Td, Th } from "@/components/ui";
+import { Button, ButtonLink, Card, Input, PageHeader, StatusPill, Table, Td, Th } from "@/components/ui";
+import { PLUGIN_TYPES } from "@/lib/plugins/registry";
 import { APP_TONE, ActionButton, hideBelow } from "@/components/superadmin/bits";
 import { Flash } from "@/components/superadmin/flash";
 import { requireSuperAdminPortal } from "@/lib/portals/superadmin";
-import { pluginReviewAction } from "@/actions/superadmin-portal";
+import { deletePluginAction, pluginReviewAction } from "@/actions/superadmin-portal";
 
 export const metadata = { title: "Plugins" };
 
@@ -14,7 +15,8 @@ export default async function Plugins({ searchParams }: { searchParams: Promise<
   const queue = apps.filter((a) => a.status === "in_review");
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Plugins" subtitle="Approve, reject or delist any plugin. Delisted plugins disappear from the app store; stores that already installed them keep them." />
+      <PageHeader title="Plugins" subtitle="Create plugins for merchants, and approve, edit or delist any plugin. Delisted plugins disappear from the app store; stores that already installed them keep them."
+        actions={<ButtonLink href="/superadmin/plugins/new" icon="plus">New plugin</ButtonLink>} />
       <Flash sp={sp} />
       <section className="flex flex-col gap-3">
         <h2 className="font-semibold">Waiting for review ({queue.length})</h2>
@@ -45,14 +47,18 @@ export default async function Plugins({ searchParams }: { searchParams: Promise<
           <tbody>
             {apps.map((a) => (
               <tr key={a.id} className="hover:bg-subtle">
-                <Td><div className="font-medium">{a.name}</div><div className="text-xs text-muted">{a.developer}{a.builtIn && " · built-in"}</div><div className="mt-1 sm:hidden"><StatusPill tone={APP_TONE[a.status]!}>{a.status.replace("_", " ")}</StatusPill></div></Td>
+                <Td><div className="font-medium">{a.name}</div><div className="text-xs text-muted">{a.developer}{" · "}{a.kind === "config" && a.pluginType ? PLUGIN_TYPES[a.pluginType].label : "built-in feature"}</div><div className="mt-1 sm:hidden"><StatusPill tone={APP_TONE[a.status]!}>{a.status.replace("_", " ")}</StatusPill></div></Td>
                 <Td className={`capitalize ${hideBelow.md}`}>{a.category}</Td>
                 <Td className={hideBelow.sm}><StatusPill tone={APP_TONE[a.status]!}>{a.status.replace("_", " ")}</StatusPill></Td>
                 <Td right className={hideBelow.sm}>{stores.filter((s) => s.installedApps.includes(a.id)).length}</Td>
                 <Td right>
-                  {a.status === "published"
-                    ? <ActionButton action={pluginReviewAction} fields={{ appId: a.id, decision: "in_review" }} label="Delist" link="bad" confirm={`Hide ${a.name} from the app store and send it back to review?`} />
-                    : <ActionButton action={pluginReviewAction} fields={{ appId: a.id, decision: "published" }} label="Publish" link="teal" />}
+                  <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                    <a href={`/superadmin/plugins/${a.id}`} className="text-sm font-semibold text-teal-700">Edit</a>
+                    {a.status === "published"
+                      ? <ActionButton action={pluginReviewAction} fields={{ appId: a.id, decision: "in_review" }} label="Delist" link="bad" confirm={`Hide ${a.name} from the app store and send it back to review?`} />
+                      : <ActionButton action={pluginReviewAction} fields={{ appId: a.id, decision: "published" }} label="Publish" link="teal" />}
+                    {a.kind === "config" && stores.every((s) => !s.installedApps.includes(a.id)) && <ActionButton action={deletePluginAction} fields={{ appId: a.id }} label="Delete" link="bad" confirm={`Delete ${a.name} permanently?`} />}
+                  </span>
                 </Td>
               </tr>
             ))}

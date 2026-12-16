@@ -19,8 +19,10 @@ export * from "./otp";
 export * from "./carts";
 export {
   listTemplates, getTemplate, themeFromTemplate, createTemplate, updateTemplate, setTemplateActive, templateIdFromName,
-  listAllApps, findApp, isKnownApp, setAppStatus,
+  listAllApps, findApp, isKnownApp, setAppStatus, createConfigApp, updateApp, deleteConfigApp, savePluginSettings,
 } from "./catalog";
+export * from "./plugins";
+import { reverseLoyalty } from "./plugins";
 
 /**
  * Data access for the whole app, on MongoDB (Mongoose).
@@ -303,6 +305,7 @@ export async function updateOrderStatus(storeId: string, orderId: string, from: 
   const order = (await getOrder(storeId, orderId))!;
   // A cancelled (never shipped) order puts its items back in stock.
   if (status === "cancelled" && from === "unfulfilled") await releaseStock(storeId, order.lines);
+  if (status === "cancelled" || status === "returned") await reverseLoyalty(order);   // Loyalty Points plugin: give redeemed points back
   return order;
 }
 

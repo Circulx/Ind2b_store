@@ -8,7 +8,8 @@ import {
   adminSetPassword, createUser, isKnownApp, deleteDiscount, deleteProduct, getProduct, getStore, getUser, installApp, passwordProblem, recordLogin,
   revokeOwnSession, revokeUserSessions, setAppStatus, setCustomerStatus, setStaffRole, setUserStatus, toggleDiscount, uninstallApp, updateStore,
   isPlanId, updatePlan, upsertProduct, verifyLogin, createTemplate, updateTemplate, setTemplateActive,
-  type OrderStatus, type PaymentStatus, type Section, type StoreCategory, type ThemeTokens,
+  createConfigApp, updateApp, deleteConfigApp, findApp,
+  type AppCategory, type PluginType, type OrderStatus, type PaymentStatus, type Section, type StoreCategory, type ThemeTokens,
 } from "@/lib/services";
 import {
   deleteCustomerAccount, deleteStoreCascade, deleteUserAccount, forceOrderStatus, getAnyOrder, productStoreId, revokeAnySession, revokeSessionsByScope,
@@ -47,6 +48,14 @@ const ERR: Record<string, string> = {
   same_owner: "That merchant already owns this store.",
   unknown_app: "This plugin is not published, so it cannot be installed.",
   status_changed: "Someone else changed this order a moment ago. Check it and try again.",
+  invalid_name: "Give the plugin a name of at least 2 characters.",
+  invalid_id: "That plugin id is not valid. Use lowercase letters, numbers and dashes, starting with a letter.",
+  id_taken: "A plugin with that id already exists. Change the name or id.",
+  invalid_script_src: "The script address must start with https://.",
+  embed_required: "Add a script address or inline code for the embed.",
+  embed_no_tags: "Paste only the JavaScript, without <script> tags. The platform adds them.",
+  invalid_type: "Choose a plugin type.",
+  invalid_category: "Choose a category.",
 };
 const errKey = (e: unknown) => (e instanceof Error && ERR[e.message] ? e.message : "failed");
 const errText = (e: unknown) => ERR[errKey(e)] ?? "Something went wrong. Please try again.";
@@ -670,4 +679,68 @@ export async function setTemplateActiveAction(fd: FormData) {
   revalidatePath("/", "layout");
   refresh();
   done(fd, `${PORTAL}/templates`, active.data === "true" ? "template_activated" : "template_deactivated");
+}
+
+/* ================================================================== plugin authoring */
+const PLUGIN_CATEGORIES = ["sales", "payments", "shipping", "marketing", "b2b", "compliance", "support"] as const;
+const PLUGIN_STATUS = ["published", "in_review"] as const;
+
+function readPlugin(fd: FormData) {
+  const defaults: Record<string, string> = {};
+  for (const [k, v] of fd.entries()) if (k.startsWith("d_")) defaults[k.slice(2)] = String(v);
+  return {
+    name: field(fd, "name"), developer: field(fd, "developer"), summary: field(fd, "summary"), description: field(fd, "description"), pricing: field(fd, "pricing"),
+    category: field(fd, "category") as AppCategory, status: field(fd, "status") as "published" | "in_review",
+    pluginType: field(fd, "pluginType") as PluginType, id: field(fd, "id"), defaults,
+    embed: { scriptSrc: field(fd, "embed_scriptSrc"), inlineCode: field(fd, "embed_inlineCode") },
+  };
+}
+const pluginValues = (fd: FormData) => Object.fromEntries([...fd.entries()].filter(([, v]) => typeof v === "string").map(([k, v]) => [k, String(v).slice(0, 4000)]));
+
+/** /superadmin/plugins/new */
+export async function createPluginAction(_prev: PortalState, fd: FormData): Promise<PortalState> {
+  const s = await requireSuperAdminPortal();
+  const p = readPlugin(fd);
+  const values = pluginValues(fd);
+  if (!(PLUGIN_STATUS as readonly string[]).includes(p.status) || !(PLUGIN_CATEGORIES as readonly string[]).includes(p.category)) return { error: errText(new Error("invalid_category")), values };
+  try {
+    const app = await createConfigApp({ ...p, id: p.id || undefined });
+    await audit(s, "app.created", app.id, { name: app.name, type: app.pluginType, status: app.status });
+  } catch (e) {
+    return { error: errText(e), values };
+  }
+  revalidatePath("/", "layout");
+  redirect(withFlash(`${PORTAL}/plugins`, "ok", "plugin_created"));
+}
+
+/** /superadmin/plugins/[id] — edits the listing of any plugin; config plugins also edit their preset values and embed. */
+export async function updatePluginAction(appId: string, _prev: PortalState, fd: FormData): Promise<PortalState> {
+  const s = await requireSuperAdminPortal();
+  const p = readPlugin(fd);
+  const values = pluginValues(fd);
+  if (!(await findApp(appId))) return { error: errText(new Error("not_found")), values };
+  if (!(PLUGIN_STATUS as readonly string[]).includes(p.status) || !(PLUGIN_CATEGORIES as readonly string[]).includes(p.category)) return { error: errText(new Error("invalid_category")), values };
+  try {
+    const app = await updateApp(appId, p);
+    await audit(s, "app.updated", app.id, { name: app.name, status: app.status });
+  } catch (e) {
+    return { error: errText(e), values };
+  }
+  revalidatePath("/", "layout");
+  redirect(withFlash(`${PORTAL}/plugins`, "ok", "plugin_updated"));
+}
+
+export async function deletePluginAction(fd: FormData) {
+  const s = await requireSuperAdminPortal();
+  const appId = field(fd, "appId");
+  if (!/^[a-z][a-z0-9-]{1,39}$/.test(appId)) fail(fd, `${PORTAL}/plugins`, "invalid");
+  try {
+    await deleteConfigApp(appId);
+  } catch (e) {
+    fail(fd, `${PORTAL}/plugins`, e instanceof Error && ["in_use", "not_deletable", "unknown_app"].includes(e.message) ? e.message : "failed");
+  }
+  await audit(s, "app.deleted", appId, {});
+  revalidatePath("/", "layout");
+  refresh();
+  done(fd, `${PORTAL}/plugins`, "plugin_deleted");
 }

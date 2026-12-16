@@ -2,20 +2,23 @@ import type { Metadata } from "next";
 import { AppShell, Icon, Logo } from "@/components/ui";
 import { StoreSwitcher } from "@/components/dashboard/store-switcher";
 import { dashboardNav } from "@/components/dashboard/nav";
-import { countOrders, countQuoteRequests } from "@/lib/services";
+import { countOrders, countPendingReviews, countQuoteRequests } from "@/lib/services";
 import { requireStore, storeHostLabel, storeUrl } from "@/lib/portals/merchant";
 
 export const metadata: Metadata = { title: { default: "Dashboard", template: "%s · IND2B" }, robots: { index: false, follow: false } };
 
 export default async function ShellLayout({ children }: { children: React.ReactNode }) {
   const { session, store, stores } = await requireStore();
-  const [toFulfil, newQuotes] = await Promise.all([countOrders(store.id, "unfulfilled"), store.installedApps.includes("b2b-wholesale") ? countQuoteRequests(store.id, "new") : 0]);
+  const [toFulfil, newQuotes, pendingReviews] = await Promise.all([
+    countOrders(store.id, "unfulfilled"), store.installedApps.includes("b2b-wholesale") ? countQuoteRequests(store.id, "new") : 0,
+    store.installedApps.includes("product-reviews") ? countPendingReviews(store.id) : 0,
+  ]);
   const initials = session.name.split(" ").map((w) => w[0]).join("").slice(0, 2);
   return (
     <AppShell
       brand={<Logo href="/" size={20} />}
       switcher={<StoreSwitcher stores={stores.map(({ id, name, slug }) => ({ id, name, slug }))} activeId={store.id} />}
-      nav={dashboardNav(store, { toFulfil, newQuotes })}
+      nav={dashboardNav(store, { toFulfil, newQuotes, pendingReviews })}
       sidebarFooter={
         <div className="flex flex-col gap-1.5 rounded-card border border-line bg-subtle p-3.5 text-xs">
           <span className="font-semibold capitalize text-teal-700">{store.plan} plan</span>

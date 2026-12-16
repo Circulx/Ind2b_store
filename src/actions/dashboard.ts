@@ -5,8 +5,10 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import {
   applyTemplate, createDiscount, getPlan, getTemplate, isDomainTaken, deleteDiscount, deleteProduct, getApp, getProduct, installApp, setQuoteRequestStatus,
-  toggleDiscount, uninstallApp, updateOrderStatus, updateStore, upsertProduct, type OrderStatus, type Product,
+  toggleDiscount, uninstallApp, updateOrderStatus, updateStore, upsertProduct, savePluginSettings, setOrderShipping, setReviewStatus,
+  type OrderStatus, type Product,
 } from "@/lib/services";
+import { TRACKING_ID, safeLink, sanitizeSettings, schemaFor } from "@/lib/plugins/registry";
 import { deleteUnusedMedia, resolveImages } from "@/lib/media";
 import { requireStore } from "@/lib/portals/merchant";
 
@@ -165,6 +167,9 @@ export async function installAppAction(appId: string) {
   await installApp(store.id, appId);
   revalidatePath("/dashboard/apps");
   revalidatePath("/dashboard/editor");
+  revalidatePath("/", "layout");                // the storefront shows the plugin straight away
+  // Plugins with settings open their settings page right after install.
+  if (schemaFor(app).fields.length) redirect(`/dashboard/apps/${appId}?installed=1`);
 }
 export async function uninstallAppAction(appId: string) {
   const { store } = await requireStore();
@@ -172,7 +177,61 @@ export async function uninstallAppAction(appId: string) {
   await uninstallApp(store.id, appId);
   revalidatePath("/dashboard/apps");
   revalidatePath("/dashboard/editor");
+  revalidatePath("/", "layout");
 }
+
+/* ------------------------------------------------------------------ plugin settings */
+/** Saves the merchant's values for one installed plugin. Only fields in the plugin's schema are kept; links and IDs are validated. */
+export async function savePluginSettingsAction(appId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  const { store } = await requireStore();
+  const app = await getApp(appId);
+  if (!app || !store.installedApps.includes(appId)) return { error: "Install this plugin first." };
+  const fields = schemaFor(app).fields;
+  const values = sanitizeSettings(fields, Object.fromEntries(fd.entries()));
+  const fe: Record<string, string> = {};
+  const has = (k: string) => fields.some((f) => f.key === k);
+  if (has("trackingId") && values.trackingId && !TRACKING_ID.test(String(values.trackingId))) fe.trackingId = "Use 3–40 letters, numbers, dashes or underscores.";
+  if (has("trackingId") && app.pluginType === "tracking-embed" && !values.trackingId) fe.trackingId = "Enter your tracking ID.";
+  if (has("linkUrl") && values.linkUrl && !safeLink(values.linkUrl)) fe.linkUrl = "Use a page on your store (starting with /) or a full https:// link.";
+  if (has("ogImage") && values.ogImage && !/^https:\/\/[^\s]+$/i.test(String(values.ogImage))) fe.ogImage = "Use a full https:// image address.";
+  if (has("gstin") && values.gstin) {
+    values.gstin = String(values.gstin).toUpperCase();
+    if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(String(values.gstin))) fe.gstin = "Enter a valid 15-character GSTIN.";
+  }
+  if (has("trackingUrl") && values.trackingUrl && !(/^https:\/\/[^\s]+$/i.test(String(values.trackingUrl)) && String(values.trackingUrl).includes("{{id}}"))) fe.trackingUrl = "Use an https:// link with {{id}} where the tracking number goes.";
+  if (has("offerCode") && values.offerCode) values.offerCode = String(values.offerCode).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (Object.keys(fe).length) return { error: "Please fix the highlighted fields.", fieldErrors: fe };
+  await savePluginSettings(store.id, appId, values);
+  revalidatePath(`/dashboard/apps/${appId}`);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Product Reviews: approve, reject or delete a review. */
+export async function reviewAction(id: string, status: "approved" | "rejected" | "pending" | "delete") {
+  const { store } = await requireStore();
+  if (!store.installedApps.includes("product-reviews")) throw new Error("not_installed");
+  try { await setReviewStatus(store.id, id, status); } catch (e) { if (!(e instanceof Error && e.message === "not_found")) throw e; }
+  revalidatePath("/dashboard/reviews");
+  revalidatePath("/", "layout");
+}
+
+/** Shiprocket plugin: courier and tracking number for an order. */
+export async function saveShippingAction(orderId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  const { store } = await requireStore();
+  if (!store.installedApps.includes("shiprocket")) return { error: "Install the Shiprocket plugin first." };
+  const courier = String(fd.get("courier") ?? "").trim().slice(0, 40);
+  const trackingId = String(fd.get("trackingId") ?? "").trim().slice(0, 60);
+  if (!courier) return { error: "Enter the courier name.", fieldErrors: { courier: "Required" } };
+  if (!/^[A-Za-z0-9._\/-]{3,60}$/.test(trackingId)) return { error: "Enter the tracking number (letters and numbers).", fieldErrors: { trackingId: "Use letters, numbers, dash or slash" } };
+  const tpl = String(app_trackingTemplate(store) ?? "");
+  const trackingUrl = tpl.includes("{{id}}") ? tpl.replace("{{id}}", encodeURIComponent(trackingId)) : undefined;
+  try { await setOrderShipping(store.id, orderId, { courier, trackingId, trackingUrl }); } catch { return { error: "Order not found." }; }
+  revalidatePath(`/dashboard/orders/${orderId}`);
+  return { ok: true };
+}
+const app_trackingTemplate = (store: { pluginSettings?: Record<string, Record<string, string | number | boolean>> }) =>
+  String(store.pluginSettings?.shiprocket?.trackingUrl ?? "https://shiprocket.co/tracking/{{id}}");
 
 /* ------------------------------------------------------------------ online store */
 export async function applyTemplateAction(templateId: string) {

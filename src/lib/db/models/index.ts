@@ -61,6 +61,7 @@ const StoreSchema = new Schema<StoreDoc>({
   draftTheme: { type: Schema.Types.Mixed, default: null },       // page-builder draft
   customDomain: { type: new Schema({ host: String, status: { type: String, enum: ["pending", "verified"] } }, { _id: false }), default: null },
   installedApps: { type: [String], default: [] },
+  pluginSettings: { type: Schema.Types.Mixed, default: {} },
   settings: { type: SettingsSchema, required: true },
   kyc: { type: String, enum: ["not_started", "pending", "verified", "rejected"], default: "not_started" },
   kycNote: String,
@@ -113,6 +114,9 @@ const OrderSchema = new Schema<OrderDoc>({
   discountCode: String,
   checkoutToken: String,
   customerId: String,
+  addons: { type: [new Schema({ appId: String, label: String, pricePaise: Number, note: String }, { _id: false })], default: undefined },
+  loyalty: { type: new Schema({ redeemedPoints: Number, discountPaise: Number, earnedPoints: Number }, { _id: false }), default: undefined },
+  shipping: { type: new Schema({ courier: String, trackingId: String, trackingUrl: String, shippedAt: String }, { _id: false }), default: undefined },
   createdAt: { type: Date, default: () => new Date() },
 }, opts);
 OrderSchema.index({ storeId: 1, customerId: 1, createdAt: -1 }, { partialFilterExpression: { customerId: { $type: "string" } } });
@@ -276,6 +280,8 @@ export type CartDoc = {
   _id: string; storeId: string; customerId?: string;
   items: { productId: string; variantId: string; qty: number }[];
   discountCode?: string | null; createdAt: Date; updatedAt: Date; expiresAt: Date;
+  /** Email / phone typed at checkout, kept for the Abandoned Cart Recovery plugin. */
+  contact?: { email?: string; phone?: string; name?: string } | null;
 };
 const CartSchema = new Schema<CartDoc>({
   _id: { type: String, required: true },
@@ -283,6 +289,7 @@ const CartSchema = new Schema<CartDoc>({
   customerId: String,
   items: { type: [new Schema({ productId: String, variantId: String, qty: Number }, { _id: false })], default: [] },
   discountCode: { type: String, default: null },
+  contact: { type: new Schema({ email: String, phone: String, name: String }, { _id: false }), default: undefined },
   createdAt: { type: Date, default: () => new Date() },
   updatedAt: { type: Date, default: () => new Date() },
   expiresAt: { type: Date, required: true },
@@ -338,6 +345,8 @@ export type AppDoc = {
   _id: string; name: string; developer: string; category: string; summary: string; description: string; pricing: string;
   rating: number; installs: number; builtIn: boolean; extensions: string[]; sections: string[];
   status: "published" | "in_review" | "rejected"; order: number; createdAt: Date; updatedAt: Date;
+  kind?: "code" | "config"; pluginType?: string; defaults?: Record<string, string | number | boolean>; rev?: number;
+  embed?: { scriptSrc?: string; inlineCode?: string };
 };
 export const AppModel = (mongoose.models.App as Model<AppDoc> | undefined) ?? mongoose.model<AppDoc>("App", new Schema<AppDoc>({
   _id: { type: String, required: true },
@@ -352,6 +361,11 @@ export const AppModel = (mongoose.models.App as Model<AppDoc> | undefined) ?? mo
   builtIn: { type: Boolean, default: false },
   extensions: { type: [String], default: [] },
   sections: { type: [String], default: [] },
+  kind: { type: String, enum: ["code", "config"], default: "code" },
+  pluginType: String,
+  rev: Number,
+  defaults: { type: Schema.Types.Mixed, default: {} },
+  embed: { type: new Schema({ scriptSrc: String, inlineCode: String }, { _id: false }), default: undefined },
   status: { type: String, enum: ["published", "in_review", "rejected"], default: "in_review" },
   order: { type: Number, default: 0 },
   createdAt: { type: Date, default: () => new Date() },
@@ -377,3 +391,40 @@ const PrivacyRevealSchema = new Schema<PrivacyRevealDoc>({
 PrivacyRevealSchema.index({ sid: 1, storeId: 1 });
 PrivacyRevealSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 export const PrivacyRevealModel = (mongoose.models.PrivacyReveal as Model<PrivacyRevealDoc> | undefined) ?? mongoose.model<PrivacyRevealDoc>("PrivacyReveal", PrivacyRevealSchema);
+
+/* ---------------------------------------------------------------- plugin data */
+/** Product Reviews plugin: shopper reviews, moderated by the merchant. */
+export type ReviewDoc = {
+  _id: string; storeId: string; productId: string; rating: number; title: string; body: string; name: string; email: string;
+  verified: boolean; status: "pending" | "approved" | "rejected"; createdAt: Date;
+};
+const ReviewSchema = new Schema<ReviewDoc>({
+  _id: { type: String, required: true },
+  storeId: { type: String, required: true },
+  productId: { type: String, required: true },
+  rating: { type: Number, min: 1, max: 5, required: true },
+  title: { type: String, default: "" },
+  body: { type: String, default: "" },
+  name: { type: String, required: true },
+  email: { type: String, default: "" },
+  verified: { type: Boolean, default: false },
+  status: { type: String, enum: ["pending", "approved", "rejected"], default: "pending" },
+  createdAt: { type: Date, default: () => new Date() },
+}, opts);
+ReviewSchema.index({ storeId: 1, productId: 1, status: 1, createdAt: -1 });
+ReviewSchema.index({ storeId: 1, status: 1, createdAt: -1 });
+export const ReviewModel = (mongoose.models.Review as Model<ReviewDoc> | undefined) ?? mongoose.model<ReviewDoc>("Review", ReviewSchema);
+
+/** Loyalty Points plugin: one row per change to a shopper's balance (earned, redeemed, reversed). The balance is the sum. */
+export type LoyaltyDoc = { _id: string; storeId: string; customerId: string; points: number; kind: "earn" | "redeem" | "reverse"; orderId: string; createdAt: Date };
+const LoyaltySchema = new Schema<LoyaltyDoc>({
+  _id: { type: String, required: true },
+  storeId: { type: String, required: true },
+  customerId: { type: String, required: true },
+  points: { type: Number, required: true },
+  kind: { type: String, enum: ["earn", "redeem", "reverse"], required: true },
+  orderId: { type: String, required: true },
+  createdAt: { type: Date, default: () => new Date() },
+}, opts);
+LoyaltySchema.index({ storeId: 1, customerId: 1, createdAt: -1 });
+export const LoyaltyModel = (mongoose.models.Loyalty as Model<LoyaltyDoc> | undefined) ?? mongoose.model<LoyaltyDoc>("Loyalty", LoyaltySchema);

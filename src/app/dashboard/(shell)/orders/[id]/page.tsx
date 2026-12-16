@@ -1,8 +1,12 @@
+import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { ORDER_STATUS, PAYMENT_STATUS, getOrder, type OrderStatus } from "@/lib/services";
 import { Button, Card, Icon, Img, PageHeader, StatusPill, formatINR } from "@/components/ui";
 import { requireStore } from "@/lib/portals/merchant";
-import { setOrderStatus } from "@/actions/dashboard";
+import { saveShippingAction, setOrderStatus } from "@/actions/dashboard";
+import { ShippingForm } from "@/components/dashboard/shipping-form";
+import { pluginSettingsOf } from "@/lib/services";
+import { str } from "@/lib/plugins/registry";
 
 export const metadata = { title: "Order" };
 
@@ -19,6 +23,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const o = await getOrder(store.id, id);
   if (!o) notFound();
   const sameState = o.customer.state === store.settings.state;
+  const shipSettings = await pluginSettingsOf(store, "shiprocket");
+  const loyaltyPaise = o.loyalty?.discountPaise ?? 0;
 
   return (
     <div className="flex flex-col gap-5">
@@ -27,9 +33,12 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           <StatusPill tone={ORDER_STATUS[o.status].tone}>{ORDER_STATUS[o.status].label}</StatusPill>
           <StatusPill tone={PAYMENT_STATUS[o.payment.status].tone}>{PAYMENT_STATUS[o.payment.status].label}</StatusPill></span>}
         subtitle={new Date(o.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
-        actions={ACTIONS[o.status].map((a) => (
-          <form key={a.to} action={setOrderStatus.bind(null, o.id, o.status, a.to)}><Button variant={a.variant}>{a.label}</Button></form>
-        ))} />
+        actions={<>
+          {store.installedApps.includes("gst-invoice") && <a href={`/dashboard/invoice/${o.id}`} target="_blank" rel="noopener" className="inline-flex h-10 items-center rounded-control border border-control px-4 text-sm font-semibold">GST invoice</a>}
+          {ACTIONS[o.status].map((a) => (
+            <form key={a.to} action={setOrderStatus.bind(null, o.id, o.status, a.to)}><Button variant={a.variant}>{a.label}</Button></form>
+          ))}
+        </>} />
 
       <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
         <div className="flex flex-col gap-5">
@@ -50,7 +59,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             <h2 className="mb-3 font-semibold">Payment</h2>
             <dl className="grid grid-cols-[1fr_auto] gap-y-2 text-sm">
               <dt className="text-muted">Subtotal</dt><dd className="font-mono tabular">{formatINR(o.subtotalPaise)}</dd>
-              {o.discountPaise > 0 && <><dt className="text-muted">Discount {o.discountCode && <span className="font-mono">({o.discountCode})</span>}</dt><dd className="font-mono tabular text-ok">−{formatINR(o.discountPaise)}</dd></>}
+              {o.discountPaise - loyaltyPaise > 0 && <><dt className="text-muted">Discount {o.discountCode && <span className="font-mono">({o.discountCode})</span>}</dt><dd className="font-mono tabular text-ok">−{formatINR(o.discountPaise - loyaltyPaise)}</dd></>}
+              {loyaltyPaise > 0 && <><dt className="text-muted">Loyalty points ({o.loyalty?.redeemedPoints})</dt><dd className="font-mono tabular text-ok">−{formatINR(loyaltyPaise)}</dd></>}
+              {(o.addons ?? []).map((a) => <Fragment key={a.appId}><dt className="text-muted">{a.label}</dt><dd className="font-mono tabular">{formatINR(a.pricePaise)}</dd></Fragment>)}
               <dt className="text-muted">Shipping</dt><dd className="font-mono tabular">{o.shippingPaise ? formatINR(o.shippingPaise) : "Free"}</dd>
               <dt className="text-muted">{sameState ? "CGST + SGST" : "IGST"} {store.settings.pricesIncludeGst ? "(included)" : ""}</dt><dd className="font-mono tabular">{formatINR(o.taxPaise)}</dd>
               <dt className="border-t border-line pt-2 font-semibold">Total</dt><dd className="border-t border-line pt-2 font-mono font-semibold tabular">{formatINR(o.totalPaise)}</dd>
@@ -69,9 +80,17 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             <h2 className="mb-1.5 font-semibold">Ship to</h2>
             <span>{o.customer.name}</span><span>{o.customer.address}</span><span>{o.customer.city} {o.customer.pincode}</span><span>{o.customer.state}</span>
           </Card>
-          {store.installedApps.includes("shiprocket") && o.status === "unfulfilled" && (
-            <Card className="flex items-start gap-3 p-5 text-sm"><Icon name="truck" className="mt-0.5 text-teal-700" />
-              <div><div className="font-semibold">Shiprocket</div><p className="text-muted">Mark as fulfilled to book a pickup and send tracking to the customer.</p></div></Card>
+          {(o.addons ?? []).some((a) => a.note) && (
+            <Card className="flex flex-col gap-1.5 p-5 text-sm"><h2 className="font-semibold">Add-on notes</h2>
+              {(o.addons ?? []).filter((a) => a.note).map((a) => <p key={a.appId}><span className="text-muted">{a.label}:</span> {a.note}</p>)}</Card>
+          )}
+          {shipSettings && o.status !== "cancelled" && (
+            <Card className="flex flex-col gap-3 p-5 text-sm">
+              <div className="flex items-center gap-2"><Icon name="truck" className="text-teal-700" /><h2 className="font-semibold">Shipping and tracking</h2></div>
+              {str(shipSettings, "pickupNote") && <p className="rounded-control bg-subtle p-2.5 text-xs text-muted">{str(shipSettings, "pickupNote")}</p>}
+              {o.shipping?.trackingUrl && <a href={o.shipping.trackingUrl} target="_blank" rel="noopener" className="text-teal-700">Track this shipment →</a>}
+              <ShippingForm action={saveShippingAction.bind(null, o.id)} current={o.shipping} defaultCourier={str(shipSettings, "defaultCourier")} />
+            </Card>
           )}
         </div>
       </div>

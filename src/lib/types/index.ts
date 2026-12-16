@@ -42,6 +42,7 @@ export type Store = {
   draftTheme?: Theme;           // page-builder draft
   customDomain?: { host: string; status: "pending" | "verified" };
   installedApps: string[];      // app ids
+  pluginSettings?: Record<string, PluginSettings>;   // per-plugin values the merchant saved (overrides the plugin's defaults)
   settings: StoreSettings;
   kyc: "not_started" | "pending" | "verified" | "rejected";
   kycNote?: string;             // reason shown to the merchant when KYC is rejected
@@ -87,6 +88,9 @@ export type Order = {
   status: OrderStatus; discountCode?: string;
   checkoutToken?: string;       // one per checkout page load: a double-submitted form cannot create two orders
   customerId?: string;          // set when a signed-in shopper placed the order
+  addons?: OrderAddon[];        // paid extras from checkout-addon plugins (gift wrap…); included in totalPaise
+  loyalty?: { redeemedPoints: number; discountPaise: number; earnedPoints: number };
+  shipping?: OrderShipping;     // courier + tracking number entered by the merchant (Shiprocket plugin)
 };
 /** A shopper as seen from their orders (dashboard → Customers). Shopper login accounts are CustomerAccount. */
 export type Customer = { email: string; name: string; phone: string; city: string; orders: number; spentPaise: number };
@@ -128,6 +132,27 @@ export type AppDef = {
   /** Section types this app adds to the page builder. */
   sections?: SectionType[];
   status: "published" | "in_review" | "rejected";
+  /**
+   * "code": behaviour is built into the platform and keyed by the plugin id (reviews, loyalty, GST invoices…).
+   * "config": a generic plugin of `pluginType`, created by a super admin in /superadmin/plugins (no deploy needed).
+   */
+  kind?: "code" | "config";
+  pluginType?: PluginType;
+  /** Super-admin preset values for a config plugin; merchants can override each one in their own settings. */
+  defaults?: PluginSettings;
+  /** tracking-embed only: script URL and inline code, both with {{id}} replaced by the merchant's own id. */
+  embed?: { scriptSrc?: string; inlineCode?: string };
+};
+
+/* ------------------------------------------------------------------ Plugins (config-driven) */
+export type PluginType = "storefront-banner" | "checkout-addon" | "product-tab" | "tracking-embed";
+export type PluginValue = string | number | boolean;
+export type PluginSettings = Record<string, PluginValue>;
+export type OrderAddon = { appId: string; label: string; pricePaise: number; note?: string };
+export type OrderShipping = { courier: string; trackingId: string; trackingUrl?: string; shippedAt: string };
+export type Review = {
+  id: string; storeId: string; productId: string; rating: number; title: string; body: string; name: string;
+  verified: boolean; status: "pending" | "approved" | "rejected"; createdAt: string;
 };
 
 /* ------------------------------------------------------------------ Platform */

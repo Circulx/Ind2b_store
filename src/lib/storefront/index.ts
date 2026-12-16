@@ -92,6 +92,20 @@ export async function setCartDiscount(storeId: string, code: string | null) {
   await saveCart(storeId, id, { discountCode: code, ...(migrated ? { items: migrated } : {}), ...(shopper ? { customerId: shopper.customerId } : {}) });
 }
 
+/** This browser's cart id (Abandoned Cart plugin stores the shopper's contact on it). Null when there is no cart yet. */
+export async function currentCartId(storeId: string) {
+  return (await findCart(storeId))?.id ?? null;
+}
+
+/** Abandoned-cart recovery link: makes this browser use the given cart (the cart id is a secret only the shopper and merchant have). */
+export async function adoptCart(storeId: string, cartId: string) {
+  if (!isCartId(cartId)) return false;
+  const cart = await getCart(storeId, cartId);
+  if (!cart) return false;
+  (await cookies()).set(cartName(storeId), cartId, cartCookie);
+  return true;
+}
+
 /** Deletes the cart (after checkout) and forgets its id. */
 export async function clearCart(storeId: string) {
   const c = await findCart(storeId);
