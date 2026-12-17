@@ -11,6 +11,8 @@ export type CartLineInput = { product: Product; variant: Variant; qty: number };
 export type Totals = {
   subtotalPaise: number; discountPaise: number; shippingPaise: number; taxPaise: number; totalPaise: number;
   taxLabel: string; discountError?: string;
+  /** Paid add-ons (gift wrap…) already included in totalPaise; not taxed here. */
+  addonsPaise: number;
 };
 
 /**
@@ -19,7 +21,7 @@ export type Totals = {
  * Same state → CGST + SGST, different state → IGST. Always computed on the
  * server when the order is placed; client totals are never trusted.
  */
-export function cartTotals(lines: CartLineInput[], settings: StoreSettings, opts: { b2b?: boolean; discount?: Discount; customerState?: string } = {}): Totals {
+export function cartTotals(lines: CartLineInput[], settings: StoreSettings, opts: { b2b?: boolean; discount?: Discount; customerState?: string; extraDiscountPaise?: number; addonsPaise?: number } = {}): Totals {
   const priced = lines.map((l) => ({ ...l, unit: unitPrice(l.product, l.variant, l.qty, !!opts.b2b) }));
   const subtotal = priced.reduce((a, l) => a + l.unit * l.qty, 0);
 
@@ -32,6 +34,8 @@ export function cartTotals(lines: CartLineInput[], settings: StoreSettings, opts
     else discount = d.type === "percent" ? Math.round((subtotal * d.value) / 100) : Math.min(d.value, subtotal);
   }
 
+  // Extra discounts from plugins (loyalty points) reduce the taxable value like any other discount.
+  discount += Math.max(0, Math.min(Math.round(opts.extraDiscountPaise ?? 0), subtotal - discount));
   const afterDiscount = subtotal - discount;
   const { flatRatePaise, freeAbovePaise } = settings.shipping;
   const shipping = lines.length === 0 ? 0 : freeAbovePaise !== null && afterDiscount >= freeAbovePaise ? 0 : flatRatePaise;
@@ -46,6 +50,7 @@ export function cartTotals(lines: CartLineInput[], settings: StoreSettings, opts
 
   const interState = !!opts.customerState && opts.customerState !== settings.state;
   const taxLabel = `${settings.pricesIncludeGst ? "Includes " : ""}${interState ? "IGST" : "CGST + SGST"}`;
-  const total = afterDiscount + shipping + (settings.pricesIncludeGst ? 0 : tax);
-  return { subtotalPaise: subtotal, discountPaise: discount, shippingPaise: shipping, taxPaise: tax, totalPaise: total, taxLabel, discountError };
+  const addons = Math.max(0, Math.round(opts.addonsPaise ?? 0));
+  const total = afterDiscount + shipping + (settings.pricesIncludeGst ? 0 : tax) + addons;
+  return { subtotalPaise: subtotal, discountPaise: discount, shippingPaise: shipping, taxPaise: tax, totalPaise: total, taxLabel, discountError, addonsPaise: addons };
 }

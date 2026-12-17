@@ -3,8 +3,10 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { cartTotals, createOrder, getProduct, unitPrice } from "@/lib/services";
-import { cartLines, clearCart, currentDiscount, discountCookie, readCart, resolveStore, setCartDiscount, writeCart } from "@/lib/storefront";
+import {
+  addonOffers, cartTotals, chosenAddons, createOrder, getProduct, getStorePlugins, loyaltyBalance, loyaltyEarned, loyaltyOffer, pluginSettingsOf, recordLoyalty, setCartContact, unitPrice,
+} from "@/lib/services";
+import { cartLines, clearCart, currentCartId, currentDiscount, discountCookie, readCart, resolveStore, setCartDiscount, writeCart } from "@/lib/storefront";
 import { ipFrom, rateLimit } from "@/lib/security";
 import { getCustomerSession } from "@/lib/auth/customer";
 
@@ -77,21 +79,36 @@ export async function placeOrder(storeParam: string, _prev: CheckoutState, formD
 
   const lines = await cartLines(store);
   if (lines.length === 0) redirect(`${base}/cart`);
-  const [disc, shopper] = await Promise.all([currentDiscount(store.id), getCustomerSession(store.id)]);
-  const t = cartTotals(lines.map((l) => ({ product: l.product, variant: l.variant, qty: l.item.qty })), store.settings,
-    { b2b: store.installedApps.includes("b2b-wholesale"), discount: disc?.discount, customerState: d.state });
+  const [disc, shopper, plugins, loyaltySettings] = await Promise.all([currentDiscount(store.id), getCustomerSession(store.id), getStorePlugins(store), pluginSettingsOf(store, "loyalty-points")]);
+  const items = lines.map((l) => ({ product: l.product, variant: l.variant, qty: l.item.qty }));
+  const b2b = store.installedApps.includes("b2b-wholesale");
+  // Checkout add-ons (gift wrap…): prices come from the plugin settings, never from the form.
+  const addons = chosenAddons(addonOffers(plugins), formData);
+  const addonsPaise = addons.reduce((a, x) => a + x.pricePaise, 0);
+  const afterCode = cartTotals(items, store.settings, { b2b, discount: disc?.discount, customerState: d.state });
+  // Loyalty Points: a signed-in shopper can pay part of the order with points (recomputed here, never trusted from the form).
+  let redeemedPoints = 0, loyaltyDiscount = 0;
+  if (loyaltySettings && shopper && formData.get("useLoyalty") === "on") {
+    const offer = loyaltyOffer(loyaltySettings, await loyaltyBalance(store.id, shopper.customerId), afterCode.subtotalPaise - afterCode.discountPaise);
+    redeemedPoints = offer.points; loyaltyDiscount = offer.discountPaise;
+  }
+  const t = cartTotals(items, store.settings, { b2b, discount: disc?.discount, customerState: d.state, extraDiscountPaise: loyaltyDiscount, addonsPaise });
+  const earnedPoints = loyaltySettings && shopper ? loyaltyEarned(loyaltySettings, t.subtotalPaise - t.discountPaise) : 0;
 
   let order;
   try {
     order = await createOrder(store.id, {
       customer: { name: d.name, email: d.email, phone: d.phone, address: d.address, city: d.city, pincode: d.pincode, state: d.state },
-      lines: lines.map((l) => ({ productId: l.product.id, variantId: l.variant.id, title: l.product.title, variantTitle: l.variant.title, qty: l.item.qty, unitPricePaise: unitPrice(l.product, l.variant, l.item.qty, store.installedApps.includes("b2b-wholesale")), imageUrl: l.product.images[0]?.url })),
+      lines: lines.map((l) => ({ productId: l.product.id, variantId: l.variant.id, title: l.product.title, variantTitle: l.variant.title, qty: l.item.qty, unitPricePaise: unitPrice(l.product, l.variant, l.item.qty, b2b), imageUrl: l.product.images[0]?.url })),
       subtotalPaise: t.subtotalPaise, shippingPaise: t.shippingPaise, discountPaise: t.discountPaise, taxPaise: t.taxPaise, totalPaise: t.totalPaise,
       payment: { method: d.payment, status: d.payment === "cod" ? "cod" : "paid" },
-      discountCode: t.discountPaise > 0 ? disc?.code : undefined,
+      discountCode: afterCode.discountPaise > 0 ? disc?.code : undefined,
       checkoutToken,
       ...(shopper ? { customerId: shopper.customerId } : {}),
+      ...(addons.length ? { addons } : {}),
+      ...(redeemedPoints > 0 || earnedPoints > 0 ? { loyalty: { redeemedPoints, discountPaise: loyaltyDiscount, earnedPoints } } : {}),
     });
+    if (shopper && (redeemedPoints > 0 || earnedPoints > 0)) await recordLoyalty(store.id, shopper.customerId, order!.id, redeemedPoints, earnedPoints);
   } catch (e) {
     const msg = e instanceof Error && e.message.startsWith("out_of_stock:") ? `${e.message.slice(13)} just sold out. Update your cart.` : "We couldn't place the order. Please try again.";
     return { errors: { form: msg }, values };
@@ -101,4 +118,22 @@ export async function placeOrder(storeParam: string, _prev: CheckoutState, formD
   jar.delete(discountCookie(store.id));
   jar.set(`last_order_${store.id}`, order.id, { path: "/", httpOnly: true, sameSite: "lax", maxAge: 60 * 60 });
   redirect(`${base}/orders/${order.id}`);
+}
+
+/**
+ * Abandoned Cart Recovery: remembers the email / phone a shopper typed at checkout on their cart, so the
+ * merchant can send a reminder if they leave. Does nothing unless the plugin is installed.
+ */
+export async function captureCartContact(storeParam: string, contact: { email?: string; phone?: string; name?: string }) {
+  const { store } = await resolveStore(storeParam);
+  if (!store.installedApps.includes("abandoned-cart")) return;
+  if (!(await rateLimit(`cartcontact:${store.id}:${ipFrom(await headers())}`, 40, 10 * 60)).ok) return;
+  const parsed = z.object({
+    email: z.string().trim().toLowerCase().max(254).email().optional().catch(undefined),
+    phone: z.string().regex(/^(\+91[\s-]?)?[6-9]\d{4}\s?\d{5}$/).optional().catch(undefined),
+    name: z.string().trim().min(2).max(80).optional().catch(undefined),
+  }).safeParse(contact);
+  if (!parsed.success || (!parsed.data.email && !parsed.data.phone)) return;
+  const cartId = await currentCartId(store.id);
+  if (cartId) await setCartContact(store.id, cartId, { ...parsed.data });
 }

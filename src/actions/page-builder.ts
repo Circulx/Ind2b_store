@@ -4,26 +4,42 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { publishTheme, saveDraftTheme, type SectionType } from "@/lib/services";
 import { SECTION_REQUIRES_APP } from "@/components/sections";
+import { normalizeTokens } from "@/lib/theme-tokens";
 import { requireStore } from "@/lib/portals/merchant";
 import { deleteUnusedMedia, resolveImages } from "@/lib/media";
 
 const TYPES = [
   "announcement", "header", "hero", "featured-products", "collection-list", "image-with-text",
-  "rich-text", "testimonials", "newsletter", "footer", "rfq-form", "reviews", "whatsapp-button",
+  "rich-text", "testimonials", "newsletter", "footer",
+  "slideshow", "promo-cards", "trust-badges", "countdown", "faq", "logo-cloud",
+  "multi-column", "video", "contact-form", "map", "cta-banner", "stats", "gallery",
+  "shipping-banner", "spacer",
+  "rfq-form", "reviews", "whatsapp-button",
 ] as const satisfies readonly SectionType[];
 
+const LONG_KEYS = new Set(["items", "body", "slides", "cards", "columns", "logos", "images", "address", "menu", "links"]);
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Colours must be #RRGGBB");
 const themeInput = z.object({
   sections: z.array(z.object({
     id: z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/),
     type: z.enum(TYPES),
     hidden: z.boolean().optional(),
-    settings: z.record(z.string().regex(/^[a-zA-Z]{1,30}$/), z.union([z.string().max(2000), z.number().finite(), z.boolean()]))
-      .refine((o) => Object.keys(o).length <= 20, "Too many settings"),
+    settings: z.record(z.string().regex(/^[a-zA-Z]{1,30}$/), z.union([z.string().max(4000), z.number().finite(), z.boolean()]))
+      .refine((o) => Object.keys(o).length <= 24, "Too many settings")
+      .superRefine((o, ctx) => {
+        for (const [k, v] of Object.entries(o)) {
+          if (typeof v === "string" && v.length > (LONG_KEYS.has(k) ? 4000 : 500)) {
+            ctx.addIssue({ code: "custom", message: `Setting “${k}” is too long` });
+          }
+        }
+      }),
   })).max(40),
   tokens: z.object({
     primary: hex, accent: hex, background: hex, text: hex, onPrimary: hex, onAccent: hex,
-    radius: z.number().int().min(0).max(24), font: z.enum(["sans", "serif", "display"]),
+    surface: hex, muted: hex, border: hex,
+    radius: z.number().int().min(0).max(24),
+    font: z.enum(["sans", "serif", "display", "rounded", "mono"]),
+    cardStyle: z.enum(["flat", "bordered", "elevated"]),
   }),
 });
 
@@ -47,7 +63,7 @@ export async function saveDraft(input: unknown, publish = false): Promise<SaveRe
   }
 
   const before = JSON.stringify([store.theme, store.draftTheme]).match(/med_[A-Za-z0-9_-]{6,20}/g) ?? [];
-  await saveDraftTheme(store.id, sections, parsed.data.tokens);
+  await saveDraftTheme(store.id, sections, normalizeTokens(parsed.data.tokens));
   let published: number | undefined;
   if (publish) {
     published = (await publishTheme(store.id)).version;

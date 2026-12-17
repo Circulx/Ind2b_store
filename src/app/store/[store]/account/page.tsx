@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { ORDER_STATUS, getCustomerAccount, listCustomerOrders } from "@/lib/services";
+import { ORDER_STATUS, getCustomerAccount, listCustomerOrders, loyaltyBalance, pluginSettingsOf } from "@/lib/services";
 import { StatusPill, formatINR } from "@/components/ui";
 import { resolveStore } from "@/lib/storefront";
 import { getCustomerSession } from "@/lib/auth/customer";
@@ -17,6 +17,8 @@ export default async function Account({ params }: { params: Promise<{ store: str
   if (!me) redirect(`${base}/account/login?next=${encodeURIComponent(`${base}/account`)}`);
   const [account, orders] = await Promise.all([getCustomerAccount(store.id, me.customerId), listCustomerOrders(store.id, me.customerId)]);
   if (!account) redirect(`${base}/account/login`);
+  const loyalty = await pluginSettingsOf(store, "loyalty-points");
+  const points = loyalty ? await loyaltyBalance(store.id, me.customerId) : 0;
   const card = "flex flex-col gap-4 rounded-card border border-line bg-white p-6";
 
   return (
@@ -25,6 +27,13 @@ export default async function Account({ params }: { params: Promise<{ store: str
         <div><h1 className="text-3xl font-semibold" style={{ fontFamily: "var(--store-font)" }}>Hello, {account.name.split(" ")[0]}</h1><p className="mt-1 text-sm text-muted">{account.email}</p></div>
         <form action={customerLogout.bind(null, slug)}><button className="h-10 rounded-control border border-control px-4 text-sm font-semibold">Sign out</button></form>
       </div>
+
+      {loyalty && (
+        <section className={card}>
+          <h2 className="text-lg font-semibold">Loyalty points</h2>
+          <p className="text-sm"><b className="text-2xl">{points}</b> points <span className="text-muted">· worth {formatINR(Math.round(points * Number(loyalty.pointValueRupees ?? 0) * 100))}. Use them at checkout.</span></p>
+        </section>
+      )}
 
       <section className={card}>
         <h2 className="text-lg font-semibold">Your orders</h2>

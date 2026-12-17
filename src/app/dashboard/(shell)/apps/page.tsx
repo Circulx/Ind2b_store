@@ -1,5 +1,6 @@
 import { listApps, type AppCategory } from "@/lib/services";
-import { Banner, Button, Card, Chip, Icon, PageHeader, StatusPill, type IconName } from "@/components/ui";
+import { Banner, Button, ButtonLink, Card, Chip, Icon, PageHeader, StatusPill, type IconName } from "@/components/ui";
+import { schemaFor } from "@/lib/plugins/registry";
 import Link from "next/link";
 import { requireStore } from "@/lib/portals/merchant";
 import { installAppAction, uninstallAppAction } from "@/actions/dashboard";
@@ -26,7 +27,7 @@ export default async function Apps({ searchParams }: { searchParams: Promise<{ c
 
       <section className="flex flex-col gap-3">
         <h2 className="font-semibold">Installed ({installed.length})</h2>
-        <div className="flex flex-wrap gap-2">{installed.map((a) => <Chip key={a.id} active><Icon name={CAT[a.category].icon} size={14} />{a.name}</Chip>)}</div>
+        <div className="flex flex-wrap gap-2">{installed.map((a) => <Link key={a.id} href={`/dashboard/apps/${a.id}`}><Chip active><Icon name={CAT[a.category].icon} size={14} />{a.name}</Chip></Link>)}</div>
       </section>
 
       <nav className="flex flex-wrap gap-2" aria-label="Categories">
@@ -52,9 +53,12 @@ export default async function Apps({ searchParams }: { searchParams: Promise<{ c
               {a.sections && <p className="text-xs"><span className="font-semibold text-saffron-700">Adds section:</span> {a.sections.join(", ")}</p>}
               <div className="mt-auto flex items-center justify-between pt-2">
                 <span className="text-xs font-medium text-muted">{a.pricing}</span>
-                <form action={(on ? uninstallAppAction : installAppAction).bind(null, a.id)}>
-                  <Button size="sm" variant={on ? "danger" : "primary"}>{on ? "Uninstall" : "Install"}</Button>
-                </form>
+                <div className="flex items-center gap-2">
+                  {on && schemaFor(a).fields.length > 0 && <ButtonLink href={`/dashboard/apps/${a.id}`} size="sm" variant="secondary" icon="settings">Settings</ButtonLink>}
+                  <form action={(on ? uninstallAppAction : installAppAction).bind(null, a.id)}>
+                    <Button size="sm" variant={on ? "danger" : "primary"}>{on ? "Uninstall" : "Install"}</Button>
+                  </form>
+                </div>
               </div>
             </Card>
           );

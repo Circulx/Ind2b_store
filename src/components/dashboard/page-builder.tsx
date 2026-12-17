@@ -5,6 +5,7 @@ import type { Section, SectionType, ThemeTokens } from "@/lib/types";
 import {
   SECTION_DEFAULTS, SECTION_LABELS, SECTION_REQUIRES_APP, SectionView, themeStyle, type SectionContext,
 } from "@/components/sections";
+import { CARD_STYLE_OPTIONS, FONT_OPTIONS, SECTION_BUILDER_FIELDS, TOKEN_COLOUR_FIELDS } from "@/components/sections/builder-fields";
 import { Button, Icon, cn, type IconName } from "@/components/ui";
 import { SingleImageField } from "./image-upload";
 import { saveDraft } from "@/actions/page-builder";
@@ -12,28 +13,8 @@ import { saveDraft } from "@/actions/page-builder";
 type Draft = { sections: Section[]; tokens: ThemeTokens };
 type Device = "desktop" | "tablet" | "phone";
 const WIDTHS: Record<Device, number> = { desktop: 1280, tablet: 820, phone: 390 };
-
-/** How each setting is edited. Unknown keys fall back to a text box. */
-const FIELDS: Record<string, { label: string; kind: "text" | "textarea" | "number" | "select"; options?: [string, string][]; hint?: string }> = {
-  text: { label: "Text", kind: "text" },
-  menu: { label: "Menu items", kind: "text", hint: "Separate items with |" },
-  heading: { label: "Heading", kind: "text" },
-  subheading: { label: "Subheading", kind: "textarea" },
-  body: { label: "Text", kind: "textarea" },
-  cta: { label: "Button label", kind: "text" },
-  image: { label: "Placeholder label", kind: "text", hint: "Shown only while no image is uploaded." },
-  layout: { label: "Layout", kind: "select", options: [["split", "Split — text and image"], ["full", "Full-width image"], ["centered", "Centred text"]] },
-  imageSide: { label: "Image position", kind: "select", options: [["left", "Left"], ["right", "Right"]] },
-  count: { label: "Products to show", kind: "number" },
-  collection: { label: "Collection", kind: "text", hint: "all, or a collection handle" },
-  items: { label: "Testimonials", kind: "textarea", hint: "quote|name, separated by ;" },
-  phone: { label: "WhatsApp number", kind: "text", hint: "Leave empty to use the store phone" },
-};
-
-const TOKEN_COLOURS: [keyof ThemeTokens, string][] = [
-  ["primary", "Primary (buttons, bars)"], ["onPrimary", "Text on primary"], ["accent", "Accent (badges, highlights)"],
-  ["onAccent", "Text on accent"], ["background", "Page background"], ["text", "Body text"],
-];
+const FIELDS = SECTION_BUILDER_FIELDS;
+const TOKEN_COLOURS = TOKEN_COLOUR_FIELDS;
 
 const newId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -203,7 +184,13 @@ export function Editor({ initial, ctx, storeName, liveUrl, publishedVersion, has
               <label className="flex flex-col gap-1.5 text-sm">
                 <span>Heading font</span>
                 <select value={draft.tokens.font} onChange={(e) => commit((d) => ({ ...d, tokens: { ...d.tokens, font: e.target.value as ThemeTokens["font"] } }))} className="h-10 rounded-control border border-control bg-surface px-2">
-                  <option value="sans">Sans — clean and modern</option><option value="serif">Serif — editorial</option><option value="display">Display — bold</option>
+                  {FONT_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1.5 text-sm">
+                <span>Card style</span>
+                <select value={draft.tokens.cardStyle} onChange={(e) => commit((d) => ({ ...d, tokens: { ...d.tokens, cardStyle: e.target.value as ThemeTokens["cardStyle"] } }))} className="h-10 rounded-control border border-control bg-surface px-2">
+                  {CARD_STYLE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
               </label>
               <p className="text-xs text-muted">Text colours are checked for contrast when you publish (WCAG AA) in production.</p>
