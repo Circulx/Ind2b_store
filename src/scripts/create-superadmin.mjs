@@ -55,8 +55,13 @@ if (!existing) {
   await users.insertOne({ _id, email, name: name || "Super Admin", phone: "", passwordHash: hash, role: "superadmin", status: "active", createdAt: new Date() });
   console.log(`Created super admin ${email} (${_id}). Sign in at /superadmin/login.`);
 } else {
+<<<<<<< HEAD
   if (existing.role !== "superadmin" && (await db.collection("stores").findOne({ ownerId: existing._id }))) {
     console.error(`${email} owns stores. Use a different email for the super admin.`);
+=======
+  if (existing.role === "merchant" && (await db.collection("stores").findOne({ ownerId: existing._id }))) {
+    console.error(`${email} is a merchant who owns stores. Use a different email for the super admin.`);
+>>>>>>> origin/main
     await mongoose.disconnect(); process.exit(1);
   }
   await users.updateOne({ _id: existing._id }, { $set: { role: "superadmin", status: "active", passwordHash: hash, passwordChangedAt: new Date(), ...(name ? { name } : {}) } });

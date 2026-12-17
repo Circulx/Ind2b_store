@@ -6,7 +6,10 @@ import { Button, Card, Input, PageHeader, Select, StatusPill, formatINR } from "
 import { requireAdmin, storeLink } from "@/lib/portals/admin";
 import { storeStatusAction } from "@/actions/admin";
 import { changeStorePlanAction } from "@/actions/superadmin";
+<<<<<<< HEAD
 import { StoreAdminStore } from "@/components/admin/store-admin-store";
+=======
+>>>>>>> origin/main
 
 export const metadata = { title: "Store" };
 
@@ -15,10 +18,13 @@ export default async function StoreDetail({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const store = await getStore(id);
   if (!store) notFound();
+<<<<<<< HEAD
   if (session.role !== "superadmin") {
     if (store.ownerId !== session.userId) notFound();      // same answer as a store that does not exist
     return <StoreAdminStore store={store} />;
   }
+=======
+>>>>>>> origin/main
   const [orders, products, owner, plans] = await Promise.all([listOrders(store.id), listProducts(store.id), getUser(store.ownerId), listPlans()]);
   const superAdmin = session.role === "superadmin";
   const rows: [string, React.ReactNode][] = [

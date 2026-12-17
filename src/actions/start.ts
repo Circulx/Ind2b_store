@@ -25,7 +25,11 @@ export type StartState = { errors?: Record<string, string>; redirectTo?: string 
 /** Creates the store (with the chosen template copied into its theme) and opens the dashboard. */
 export async function createStoreAction(_prev: StartState, formData: FormData): Promise<StartState> {
   const session = await getSession();
+<<<<<<< HEAD
   if (!session || (session.role !== "merchant" && session.role !== "admin")) return { errors: { form: "Please sign in again." } };
+=======
+  if (!session || session.role !== "merchant") return { errors: { form: "Please sign in again." } };
+>>>>>>> origin/main
   const parsed = schema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
     const errors: Record<string, string> = {};

@@ -31,7 +31,11 @@ export default async function Users({ searchParams }: { searchParams: Promise<{ 
                     <Td><Link href={`/admin/users/${u.id}`} className="font-medium text-teal-700">{u.name}</Link>{u.id === session.userId && <span className="ml-1.5 text-xs text-muted">(you)</span>}<div className="text-xs text-muted">{u.email}</div></Td>
                     <Td><StatusPill tone={ROLE_LABEL[u.role].tone} dot={false}>{ROLE_LABEL[u.role].label}</StatusPill></Td>
                     <Td><StatusPill tone={u.status === "active" ? "ok" : "bad"}>{u.status === "active" ? "Active" : "Disabled"}</StatusPill></Td>
+<<<<<<< HEAD
                     <Td right>{u.role !== "superadmin" ? stores.get(u.id) ?? 0 : "—"}</Td>
+=======
+                    <Td right>{u.role === "merchant" ? stores.get(u.id) ?? 0 : "—"}</Td>
+>>>>>>> origin/main
                     <Td right>{devices.get(u.id) ?? 0}</Td>
                     <Td className="whitespace-nowrap text-muted">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—"}</Td>
                   </tr>

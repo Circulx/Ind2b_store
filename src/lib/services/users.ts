@@ -130,8 +130,11 @@ export async function setStaffRole(userId: string, role: "admin" | "superadmin")
   if (u.role === "merchant") throw new Error("not_staff");
   if (u.role === role) return toUser(u);
   if (u.role === "superadmin" && (u.status ?? "active") === "active" && (await countActiveSuperAdmins()) <= 1) throw new Error("last_superadmin");
+<<<<<<< HEAD
   // Super admins do not run stores themselves: an admin's stores must be transferred first, or nobody could manage them.
   if (role === "superadmin" && (await StoreModel.exists({ ownerId: u._id }))) throw new Error("owns_stores");
+=======
+>>>>>>> origin/main
   await UserModel.updateOne({ _id: u._id }, { $set: { role } });
   await revokeUserSessions(u._id);
   return (await getUser(u._id))!;

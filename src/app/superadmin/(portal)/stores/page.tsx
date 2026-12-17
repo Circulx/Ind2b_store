@@ -1,8 +1,12 @@
 import Link from "next/link";
 import { gmvByStore, listAllStores, listPlans } from "@/lib/services";
 import { userLabels } from "@/lib/services/platform";
+<<<<<<< HEAD
 import { Card, PageHeader, StatusPill, Table, Td, Th, buttonClass, formatINR } from "@/components/ui";
 import { Icon } from "@/components/ui/icon";
+=======
+import { Card, PageHeader, StatusPill, Table, Td, Th, formatINR } from "@/components/ui";
+>>>>>>> origin/main
 import { Empty, FilterBar, KYC_TONE, STORE_TONE, fmtDate, hideBelow } from "@/components/superadmin/bits";
 import { Flash } from "@/components/superadmin/flash";
 import { requireSuperAdminPortal } from "@/lib/portals/superadmin";
@@ -24,8 +28,12 @@ export default async function Stores({ searchParams }: { searchParams: Promise<S
   const [gmv, owners, plans, open] = await Promise.all([gmvByStore(), userLabels(stores.map((s) => s.ownerId)), listPlans(), revealedStoreIds(session)]);
   return (
     <div className="flex flex-col gap-5">
+<<<<<<< HEAD
       <PageHeader title="Stores" subtitle={`${stores.length} of ${all.length} stores`}
         actions={<Link href="/superadmin/stores/new" className={buttonClass("primary", "md")}><Icon name="plus" size={17} />Create store</Link>} />
+=======
+      <PageHeader title="Stores" subtitle={`${stores.length} of ${all.length} stores`} />
+>>>>>>> origin/main
       <Flash sp={sp} />
       <PrivacyNote revealed={open.size} />
       <FilterBar q={sp.q} placeholder="Search name, subdomain, domain or email" clearHref="/superadmin/stores" selects={[

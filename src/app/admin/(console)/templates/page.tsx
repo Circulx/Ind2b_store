@@ -1,11 +1,19 @@
 import { listAllStores, listTemplates } from "@/lib/services";
 import { Card, PageHeader, StatusPill, Table, Td, Th } from "@/components/ui";
+<<<<<<< HEAD
 import { requireSuperAdmin } from "@/lib/portals/admin";
+=======
+import { requireAdmin } from "@/lib/portals/admin";
+>>>>>>> origin/main
 
 export const metadata = { title: "Templates" };
 
 export default async function Templates() {
+<<<<<<< HEAD
   await requireSuperAdmin();
+=======
+  await requireAdmin();
+>>>>>>> origin/main
   const [stores, TEMPLATES] = await Promise.all([listAllStores(), listTemplates({ includeInactive: true })]);
   return (
     <div className="flex flex-col gap-5">

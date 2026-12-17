@@ -6,7 +6,10 @@ import { publishTheme, saveDraftTheme, type SectionType } from "@/lib/services";
 import { SECTION_REQUIRES_APP } from "@/components/sections";
 import { normalizeTokens } from "@/lib/theme-tokens";
 import { requireStore } from "@/lib/portals/merchant";
+<<<<<<< HEAD
 import { auditOwner } from "@/lib/security/audit";
+=======
+>>>>>>> origin/main
 import { deleteUnusedMedia, resolveImages } from "@/lib/media";
 
 const TYPES = [
@@ -48,7 +51,11 @@ export type SaveResult = { ok: true; savedAt: string; published?: number } | { o
 
 /** Saves the page-builder draft. Shoppers keep seeing the published theme until Publish. */
 export async function saveDraft(input: unknown, publish = false): Promise<SaveResult> {
+<<<<<<< HEAD
   const { session, store } = await requireStore();
+=======
+  const { store } = await requireStore();
+>>>>>>> origin/main
   const parsed = themeInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid theme" };
   // App-provided sections are only allowed while their app is installed.
@@ -68,7 +75,10 @@ export async function saveDraft(input: unknown, publish = false): Promise<SaveRe
   let published: number | undefined;
   if (publish) {
     published = (await publishTheme(store.id)).version;
+<<<<<<< HEAD
     await auditOwner(session, "design_published", store.id, { version: published });
+=======
+>>>>>>> origin/main
     revalidatePath("/dashboard", "layout");
   }
   // Images removed from both the draft and the live theme (and not used elsewhere) are deleted.

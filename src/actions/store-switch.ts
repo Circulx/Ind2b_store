@@ -12,6 +12,7 @@ export async function switchStore(formData: FormData) {
   if (stores.some((s) => s.id === id)) (await cookies()).set(ACTIVE_STORE_COOKIE, id, { path: "/", httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24 * 365 });
   redirect("/dashboard");
 }
+<<<<<<< HEAD
 
 /** Opens one page of one store from the admin console ("Manage", an order, a product…). Only stores the signed-in person owns are accepted. */
 export async function openStoreAction(formData: FormData) {
@@ -22,3 +23,5 @@ export async function openStoreAction(formData: FormData) {
   const to = String(formData.get("to") ?? "");
   redirect(/^\/dashboard(\/[A-Za-z0-9_-]+)*(\?[A-Za-z0-9_=&-]+)?(#[a-z]+)?$/.test(to) ? to : "/dashboard");
 }
+=======
+>>>>>>> origin/main

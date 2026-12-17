@@ -14,7 +14,11 @@ import { SessionModel, StoreModel, UserModel } from "./models";
  *                                                 e.g. to recover access; remove it again afterwards)
  *
  * An existing staff account (or a merchant account that owns no stores) with that email is
+<<<<<<< HEAD
  * promoted to super admin. An account that owns stores is never converted automatically.
+=======
+ * promoted to super admin. A merchant who owns stores is never converted automatically.
+>>>>>>> origin/main
  * Alternative: `npm run superadmin` (src/scripts/create-superadmin.mjs).
  */
 export async function ensureSuperAdmin() {
@@ -43,8 +47,13 @@ export async function ensureSuperAdmin() {
 
   const $set: Record<string, unknown> = {};
   if (existing.role !== "superadmin") {
+<<<<<<< HEAD
     if (await StoreModel.exists({ ownerId: existing._id })) {
       console.error(`[ind2b] ${email} is an account that owns stores; it was NOT made super admin. Use a separate email for the super admin.`);
+=======
+    if (existing.role === "merchant" && (await StoreModel.exists({ ownerId: existing._id }))) {
+      console.error(`[ind2b] ${email} is a merchant who owns stores; it was NOT made super admin. Use a separate email for the super admin.`);
+>>>>>>> origin/main
       return;
     }
     $set.role = "superadmin";

@@ -60,7 +60,10 @@ export async function logIn(_prev: AuthState, formData: FormData): Promise<AuthS
   const { user } = r;
   if (isStaff(user.role)) return { error: "This is an IND2B staff account. Sign in at /admin/login.", values: { email: user.email } };
   await startSession(user);
+<<<<<<< HEAD
   await audit({ userId: user.id, name: user.name, email: user.email, role: user.role }, "auth.login", user.id, { ip: ipFrom(await headers()) });
+=======
+>>>>>>> origin/main
   const next = safeNext(String(formData.get("next") ?? ""), homeFor(user.role));
   redirect(next.startsWith("/admin") ? homeFor(user.role) : next);
 }

@@ -4,7 +4,10 @@ import { Banner } from "@/components/ui";
 const OK: Record<string, string> = {
   store_status: "Store status updated.",
   plan: "Plan saved.",
+<<<<<<< HEAD
   store_created: "Store created. Its owner can manage it straight away.",
+=======
+>>>>>>> origin/main
   kyc_approve: "KYC approved. The merchant is verified.",
   kyc_reject: "KYC rejected. The merchant sees your reason in their dashboard.",
   kyc_reset: "KYC reset. The merchant can submit documents again.",
@@ -56,7 +59,11 @@ const ERROR: Record<string, string> = {
   self: "You cannot do that to your own account. Ask another super admin.",
   last_superadmin: "This is the last active super admin. Add another super admin first.",
   not_staff: "Merchant accounts cannot be turned into staff. Create a separate staff account.",
+<<<<<<< HEAD
   owns_stores: "This account still owns stores. Transfer or delete the stores first.",
+=======
+  owns_stores: "This merchant still owns stores. Transfer or delete the stores first.",
+>>>>>>> origin/main
   reason_required: "Give a reason when suspending a store. The merchant sees it.",
   note_required: "Add a note explaining the rejection.",
   unknown_app: "This plugin is not published, so it cannot be installed.",

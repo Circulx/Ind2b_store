@@ -1,13 +1,21 @@
 import { listAllStores, listApps } from "@/lib/services";
 import { Button, Card, Input, PageHeader, StatusPill, Table, Td, Th } from "@/components/ui";
+<<<<<<< HEAD
 import { requireSuperAdmin } from "@/lib/portals/admin";
+=======
+import { requireAdmin } from "@/lib/portals/admin";
+>>>>>>> origin/main
 import { reviewApp } from "@/actions/admin";
 
 export const metadata = { title: "Plugin review" };
 const TONE = { published: "ok", in_review: "warn", rejected: "bad" } as const;
 
 export default async function Apps() {
+<<<<<<< HEAD
   await requireSuperAdmin();
+=======
+  await requireAdmin();
+>>>>>>> origin/main
   const [apps, stores] = await Promise.all([listApps({ includeInReview: true }), listAllStores()]);
   const queue = apps.filter((a) => a.status === "in_review");
   return (
