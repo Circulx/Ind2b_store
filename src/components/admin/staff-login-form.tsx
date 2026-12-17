@@ -14,11 +14,7 @@ export function StaffLoginForm({ next, demo, notice }: { next?: string; demo: De
   const use = (d: Demo) => { if (email.current && password.current) { email.current.value = d.email; password.current.value = d.password; } };
   return (
     <form action={action} className="flex w-full flex-col gap-5">
-<<<<<<< HEAD
       <div><h1 className="text-[26px]">Admin sign-in</h1><p className="mt-1.5 text-sm text-muted">For store admins and super admins. Every sign-in is recorded.</p></div>
-=======
-      <div><h1 className="text-[26px]">Staff sign-in</h1><p className="mt-1.5 text-sm text-muted">For the IND2B team only. Every sign-in is recorded.</p></div>
->>>>>>> origin/main
       {notice && <p role="status" className="rounded-control bg-info-50 p-3 text-sm text-info">{notice}</p>}
       <input type="hidden" name="next" value={next ?? ""} />
       <Field label="Work email" htmlFor="email"><Input ref={email} id="email" name="email" type="email" autoComplete="username" defaultValue={state.values?.email} required /></Field>

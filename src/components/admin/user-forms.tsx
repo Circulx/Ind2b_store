@@ -14,11 +14,7 @@ export function CreateStaffForm() {
   return (
     <Card className="h-fit p-5">
       <h2 className="mb-1 font-semibold">Add a staff member</h2>
-<<<<<<< HEAD
       <p className="mb-4 text-sm text-muted">Staff sign in at /admin/login. Admins create and manage their own stores; super admins control the whole platform.</p>
-=======
-      <p className="mb-4 text-sm text-muted">Staff sign in at /admin/login. Admins handle KYC, stores and plugins; super admins also manage users and plans.</p>
->>>>>>> origin/main
       <form ref={ref} action={action} className="flex flex-col gap-4">
         <Field label="Name" htmlFor="st-name" error={fe.name}><Input id="st-name" name="name" defaultValue={v.name} required autoComplete="off" /></Field>
         <Field label="Work email" htmlFor="st-email" error={fe.email}><Input id="st-email" name="email" type="email" defaultValue={v.email} required autoComplete="off" /></Field>

@@ -1,7 +1,6 @@
 import type { NavItem } from "@/components/ui";
 import type { Role } from "@/lib/types";
 
-<<<<<<< HEAD
 /** What an admin sees: only the stores they own and their own account. */
 export const STORE_ADMIN_NAV: NavItem[] = [
   { label: "Overview", href: "/admin", icon: "home", exact: true },
@@ -13,9 +12,6 @@ export const STORE_ADMIN_NAV: NavItem[] = [
 ];
 
 /** Classic platform console at /admin: super admins only. */
-=======
-/** IND2B admin navigation shared by admins and super admins. */
->>>>>>> origin/main
 export const ADMIN_NAV: NavItem[] = [
   { label: "Overview", href: "/admin", icon: "home", exact: true },
   { label: "Stores", href: "/admin/stores", icon: "store" },
@@ -26,11 +22,7 @@ export const ADMIN_NAV: NavItem[] = [
   { label: "Account & security", href: "/admin/account", icon: "lock" },
 ];
 
-<<<<<<< HEAD
 /** People and audit pages of the classic console. */
-=======
-/** Pages only super admins can open. */
->>>>>>> origin/main
 export const SUPERADMIN_NAV: NavItem[] = [
   { label: "Users & staff", href: "/admin/users", icon: "users" },
   { label: "Shopper accounts", href: "/admin/customers", icon: "user" },
@@ -39,11 +31,7 @@ export const SUPERADMIN_NAV: NavItem[] = [
 
 /** Navigation for the signed-in staff member's role. */
 export function adminNav(role: Role): NavItem[] {
-<<<<<<< HEAD
   if (role !== "superadmin") return STORE_ADMIN_NAV;
-=======
-  if (role !== "superadmin") return ADMIN_NAV;
->>>>>>> origin/main
   const account = ADMIN_NAV[ADMIN_NAV.length - 1]!;
   return [...ADMIN_NAV.slice(0, -1), ...SUPERADMIN_NAV, account];
 }

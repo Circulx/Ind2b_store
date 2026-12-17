@@ -23,10 +23,7 @@ const FRIENDLY: Record<string, string> = {
   not_found: "That account no longer exists.",
   not_staff: "Merchant accounts cannot be turned into staff. Create a separate staff account.",
   last_superadmin: "This is the last active super admin. Add another super admin first.",
-<<<<<<< HEAD
   owns_stores: "This account still owns stores. Transfer the stores first.",
-=======
->>>>>>> origin/main
   email_taken: "An account with this email already exists.",
 };
 const friendly = (e: unknown) => (e instanceof Error && FRIENDLY[e.message]) || "Something went wrong. Please try again.";

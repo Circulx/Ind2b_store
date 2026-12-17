@@ -105,11 +105,7 @@ export async function proxy(req: NextRequest) {
       area === "any" ||
       (area === "staff" && (session.role === "admin" || session.role === "superadmin")) ||
       (area === "super" && session.role === "superadmin") ||
-<<<<<<< HEAD
       (area === "merchant" && (session.role === "merchant" || session.role === "admin"))   // admins manage the stores they own
-=======
-      (area === "merchant" && session.role === "merchant")
->>>>>>> origin/main
     );
     if (!allowed) {
       if (isApi) return secure(NextResponse.json({ error: "unauthorized" }, { status: 401 }), policy, isProd && https);

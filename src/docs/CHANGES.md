@@ -80,7 +80,6 @@ Everything else is unchanged.
   addresses, so a new deployment no longer shows "Not found" on every page.
 - `src/scripts/test-email.mjs`: reads `.env.local` with the shared loader (same parser as Next.js).
 - Sessions filters typed for Mongoose 9 (`src/lib/services/sessions.ts`, `platform.ts`).
-<<<<<<< HEAD
 
 # Admin = own stores only, super admin = whole platform
 
@@ -102,5 +101,3 @@ New: `src/lib/services/{owner,activity}.ts`, `src/components/admin/{open-store,n
 `src/components/superadmin/{activity-table,activity-filter,auto-refresh}.tsx`, `src/app/admin/(console)/{orders,products}`,
 `src/app/superadmin/(portal)/{activity,stores/new}`.
 No new packages or environment variables, and no database migration.
-=======
->>>>>>> origin/main

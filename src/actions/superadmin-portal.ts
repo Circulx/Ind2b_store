@@ -7,11 +7,7 @@ import { z } from "zod";
 import {
   adminSetPassword, createUser, isKnownApp, deleteDiscount, deleteProduct, getProduct, getStore, getUser, installApp, passwordProblem, recordLogin,
   revokeOwnSession, revokeUserSessions, setAppStatus, setCustomerStatus, setStaffRole, setUserStatus, toggleDiscount, uninstallApp, updateStore,
-<<<<<<< HEAD
   createStore, isPlanId, isSlugAvailable, getTemplate, updatePlan, upsertProduct, verifyLogin, createTemplate, updateTemplate, setTemplateActive,
-=======
-  isPlanId, updatePlan, upsertProduct, verifyLogin, createTemplate, updateTemplate, setTemplateActive,
->>>>>>> origin/main
   createConfigApp, updateApp, deleteConfigApp, findApp,
   type AppCategory, type PluginType, type OrderStatus, type PaymentStatus, type Section, type StoreCategory, type ThemeTokens,
 } from "@/lib/services";
@@ -45,19 +41,11 @@ const ERR: Record<string, string> = {
   not_staff: "Merchant accounts cannot be turned into staff. Create a separate staff account.",
   last_superadmin: "This is the last active super admin. Add another super admin first.",
   email_taken: "An account with this email already exists.",
-<<<<<<< HEAD
   owns_stores: "This account still owns stores. Transfer or delete the stores first.",
   owner_not_found: "No account exists with that email.",
   owner_not_merchant: "The new owner must be a merchant or an admin, not a super admin.",
   owner_disabled: "The new owner's account is disabled. Enable it first.",
   same_owner: "That account already owns this store.",
-=======
-  owns_stores: "This merchant still owns stores. Transfer or delete the stores first.",
-  owner_not_found: "No account exists with that email.",
-  owner_not_merchant: "The new owner must be a merchant account, not staff.",
-  owner_disabled: "The new owner's account is disabled. Enable it first.",
-  same_owner: "That merchant already owns this store.",
->>>>>>> origin/main
   unknown_app: "This plugin is not published, so it cannot be installed.",
   status_changed: "Someone else changed this order a moment ago. Check it and try again.",
   invalid_name: "Give the plugin a name of at least 2 characters.",
@@ -208,7 +196,6 @@ export async function editStoreAction(id: string, _prev: PortalState, fd: FormDa
   return { ok: "Store details saved." };
 }
 
-<<<<<<< HEAD
 const newStore = z.object({
   ownerId: z.string().regex(/^usr_[A-Za-z0-9_-]{2,40}$/, "Choose the owner."),
   name: z.string().trim().min(2, "Enter the store name.").max(60),
@@ -244,8 +231,6 @@ export async function createStoreForOwnerAction(_prev: PortalState, fd: FormData
   redirect(withFlash(`${PORTAL}/stores/${id}`, "ok", "store_created"));
 }
 
-=======
->>>>>>> origin/main
 export async function transferStoreAction(id: string, _prev: PortalState, fd: FormData): Promise<PortalState> {
   const s = await requireSuperAdminPortal();
   const sid = storeId.parse(id);

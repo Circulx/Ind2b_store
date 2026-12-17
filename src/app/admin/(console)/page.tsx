@@ -4,19 +4,13 @@ import { Banner, Card, KpiCard, PageHeader, StatusPill, Table, Td, Th, formatINR
 import { BarChart } from "@/components/ui/bar-chart";
 import { requireAdmin } from "@/lib/portals/admin";
 import { recentAudit } from "@/lib/security/audit";
-<<<<<<< HEAD
 import { StoreAdminHome } from "@/components/admin/store-admin-home";
-=======
->>>>>>> origin/main
 
 export const metadata = { title: { absolute: "Overview · IND2B admin" } };
 
 export default async function Overview({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const [session, { denied }] = await Promise.all([requireAdmin(), searchParams]);
-<<<<<<< HEAD
   if (session.role !== "superadmin") return <StoreAdminHome session={session} denied={!!denied} />;      // admins: their own stores only
-=======
->>>>>>> origin/main
   const [stats, stores, log, dbh] = await Promise.all([platformStats(), listAllStores(), recentAudit(8), databaseHealth()]);
   const recent = [...stores].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
   return (

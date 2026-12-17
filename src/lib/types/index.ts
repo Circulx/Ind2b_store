@@ -9,13 +9,8 @@ export type Tone = "ok" | "warn" | "bad" | "info" | "neutral" | "teal";
 /**
  * Platform roles.
  *   merchant    — owns and runs stores (/dashboard)
-<<<<<<< HEAD
  *   admin       — creates and manages their own stores only (/admin for all of them, /dashboard for one)
  *   superadmin  — IND2B owner: every store, KYC, plugins, templates, plans, users, shopper accounts, live activity and the audit log
-=======
- *   admin       — IND2B staff: KYC, store moderation, plugin review (/admin)
- *   superadmin  — IND2B owner: everything an admin can do, plus users, staff, plans, shopper accounts and the full audit log
->>>>>>> origin/main
  * Shoppers are not platform users: each store has its own customer accounts (see CustomerAccount below).
  */
 export type Role = "merchant" | "admin" | "superadmin";
