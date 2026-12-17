@@ -80,3 +80,24 @@ Everything else is unchanged.
   addresses, so a new deployment no longer shows "Not found" on every page.
 - `src/scripts/test-email.mjs`: reads `.env.local` with the shared loader (same parser as Next.js).
 - Sessions filters typed for Mongoose 9 (`src/lib/services/sessions.ts`, `platform.ts`).
+
+# Admin = own stores only, super admin = whole platform
+
+**Admin** (`/admin`): Overview, My stores, Orders, Products, Customers and Account, all limited to stores whose `ownerId` is that admin.
+"Create store" uses the same wizard as merchants (`/start`); "Manage" opens the store in `/dashboard`.
+KYC decisions, templates, plugin review, plans and store suspension are now super admin only, in the pages **and** in the
+Server Actions. An admin can no longer download another owner's KYC documents.
+
+**Super admin** (`/superadmin`)
+- Dashboard: who is online, today's orders, carts and sign-ups, what is happening, and who runs each store. Refreshes every 30 s while in use.
+- **Live activity**: one list of everything, filtered by type or store. Merchant data stays encrypted as before.
+- **Create store** for any admin or merchant; stores can be transferred to admins as well as merchants.
+- Changes owners make in `/dashboard` are written to the audit log as `owner.*` (ids and statuses only). Recording starts with this version.
+- An admin who owns stores cannot be promoted to super admin until the stores are transferred.
+
+**After updating:** an admin who owns no store sees an empty console. Assign stores under Super admin → Stores → (store) → Transfer ownership.
+
+New: `src/lib/services/{owner,activity}.ts`, `src/components/admin/{open-store,no-stores,store-admin-*}.tsx`,
+`src/components/superadmin/{activity-table,activity-filter,auto-refresh}.tsx`, `src/app/admin/(console)/{orders,products}`,
+`src/app/superadmin/(portal)/{activity,stores/new}`.
+No new packages or environment variables, and no database migration.

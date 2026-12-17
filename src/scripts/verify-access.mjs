@@ -105,12 +105,14 @@ const tokens = {
 };
 
 /* ---------------------------------------------------------------- 2. route matrix */
-const SUPER = ["", "/account", "/audit", "/discounts", "/kyc", "/orders", `/orders/${order?._id}`, "/plans", "/plugins", "/products", "/sessions", "/shoppers", "/stores", `/stores/${store?._id}`, "/system", "/templates", "/users", `/users/${aUser?._id}`].map((p) => "/superadmin" + p);
-const ADMIN_ANY = ["", "/account", "/apps", "/kyc", "/plans", "/stores", `/stores/${store?._id}`, "/templates"].map((p) => "/admin" + p);
-const ADMIN_SUPER_ONLY = ["/users", `/users/${aUser?._id}`, "/customers", "/audit"].map((p) => "/admin" + p);
+const SUPER = ["", "/account", "/activity", "/audit", "/discounts", "/kyc", "/orders", `/orders/${order?._id}`, "/plans", "/plugins", "/products", "/sessions", "/shoppers", "/stores", "/stores/new", `/stores/${store?._id}`, "/system", "/templates", "/users", `/users/${aUser?._id}`].map((p) => "/superadmin" + p);
+const ADMIN_ANY = ["", "/account", "/customers", "/stores"].map((p) => "/admin" + p);            // admins see their own stores here, super admins the whole platform
+const ADMIN_OWNER = ["/orders", "/products"].map((p) => "/admin" + p);                          // super admins are sent to their own page
+const ADMIN_SUPER_ONLY = ["/apps", "/kyc", "/plans", "/templates", "/users", `/users/${aUser?._id}`, "/audit"].map((p) => "/admin" + p);
 const MERCHANT = ["", "/account", "/analytics", "/apps", "/customers", "/discounts", "/online-store", "/orders", `/orders/${order?._id}`, "/products", `/products/${product?._id}`, "/quotes", "/settings"].map((p) => "/dashboard" + p).concat("/dashboard/editor");
 const PUBLIC = ["/", "/pricing", "/templates", "/plugins", "/login", "/signup", "/forgot-password", "/admin/login", "/admin/forgot-password", "/superadmin/login", "/superadmin/forgot-password", `/store/${store?.slug}`];
 
+const adminStores = await db.collection("stores").countDocuments({ ownerId: admin._id });
 console.log("\n2. Route matrix  (anonymous / merchant / admin / super admin)");
 const who = { anonymous: undefined, merchant: tokens.merchant, admin: tokens.admin, superadmin: tokens.superadmin };
 for (const p of PUBLIC) { const r = await hit(p); ok(r.status === 200, `public ${p}`, `-> ${r.status}`); }
@@ -125,6 +127,11 @@ for (const [name, token] of Object.entries(who)) {
     const r = await hit(p, token);
     name === "admin" || name === "superadmin" ? ok(r.status === 200, `${p} 200`, `-> ${r.status} ${r.to}`) : ok(isRedirect(r, "/admin/login"), `${p} blocked`, `-> ${r.status} ${r.to}`);
   }
+  for (const p of ADMIN_OWNER) {
+    const r = await hit(p, token);
+    if (name === "admin") ok(r.status === 200, `${p} 200`, `-> ${r.status} ${r.to}`);
+    else ok(isRedirect(r, name === "superadmin" ? p.replace("/admin", "/superadmin") : "/admin/login"), `${p} ${name === "superadmin" ? "goes to /superadmin" : "blocked"}`, `-> ${r.status} ${r.to}`);
+  }
   for (const p of ADMIN_SUPER_ONLY) {
     const r = await hit(p, token);
     if (name === "superadmin") ok(r.status === 200, `${p} 200`, `-> ${r.status} ${r.to}`);
@@ -135,7 +142,10 @@ for (const [name, token] of Object.entries(who)) {
     const r = await hit(p, token);
     // /dashboard/quotes only exists when the B2B Wholesale plugin is installed on the store.
     const expect = p === "/dashboard/quotes" && !(store?.installedApps ?? []).includes("b2b-wholesale") ? 404 : 200;
-    name === "merchant" ? ok(r.status === expect, `${p} ${expect}`, `-> ${r.status} ${r.to}`) : ok(isRedirect(r, "/login"), `${p} blocked`, `-> ${r.status} ${r.to}`);
+    name === "merchant" ? ok(r.status === expect, `${p} ${expect}`, `-> ${r.status} ${r.to}`)
+      : name === "admin" && adminStores === 0 ? ok(isRedirect(r, "/admin/stores"), `${p} sends an admin without stores to /admin/stores`, `-> ${r.status} ${r.to}`)
+      : name === "admin" ? ok(r.status === 200 || r.status === 404, `${p} opens for an admin who owns a store (or 404 for another owner's item)`, `-> ${r.status} ${r.to}`)
+      : ok(isRedirect(r, "/login"), `${p} blocked`, `-> ${r.status} ${r.to}`);
   }
 }
 
@@ -184,6 +194,32 @@ console.log("\n3. Security cases");
   ok(kyc.status === 401, "/api/kyc without token is 401", `-> ${kyc.status}`);
   const up = await hit("/api/uploads", tokens.superadmin, { bearer: true, method: "POST" });
   ok(up.status === 401 || up.status === 403, "/api/uploads refuses a super admin token (merchant only)", `-> ${up.status}`);
+}
+
+/* ---------------------------------------------------------------- 3b. admins only see their own stores */
+console.log("\n3b. Store ownership (admin)");
+{
+  const page = async (p, token, cookie = "") => { const r = await fetch(BASE + p, { headers: { cookie: `${COOKIE}=${token}${cookie}` }, redirect: "manual", signal: AbortSignal.timeout(90_000) }); return { status: r.status, text: await r.text() }; };
+  const { _id: _a, slug: _b, customDomain: _c, kycDocs: _d, ...copy } = store;
+  const mine = { ...copy, _id: "st_verifyadmin", slug: "verifyadmin", name: "Verify Admin Store", ownerId: admin._id, kycDocs: [] };
+  const T = tokens.admin;
+  await db.collection("stores").deleteOne({ _id: mine._id });
+  await db.collection("stores").insertOne(mine);
+  try {
+    for (const p of ["/admin", "/admin/stores"]) { const r = await page(p, T); ok(r.status === 200 && r.text.includes(mine.name) && !r.text.includes(store.name), `${p} lists only the admin's own store`, `-> ${r.status}`); }
+    ok((await page(`/admin/stores/${mine._id}`, T)).status === 200, "admin opens their own store");
+    ok((await page(`/admin/stores/${store._id}`, T)).status === 404, "another owner's store is 404 for an admin");
+    for (const p of [`/admin/orders?store=${store._id}`, `/admin/products?store=${store._id}`, `/admin/customers?store=${store._id}`]) {
+      const r = await page(p, T); const leak = r.text.includes(store.name) || r.text.includes(order.customer.name) || r.text.includes(product.title);
+      ok(r.status === 200 && !leak, `${p.split("?")[0]} ignores another owner's store id`, `-> ${r.status}`);
+    }
+    const foreign = `; ind2b_store=${store._id}; ind2b_store_x=1`;
+    const r = await page("/dashboard", T, foreign);
+    ok(r.status === 200 && r.text.includes(mine.name) && !r.text.includes(store.name), "a changed store cookie does not open another owner's dashboard", `-> ${r.status}`);
+    ok((await page(`/dashboard/orders/${order._id}`, T, foreign)).status === 404, "another owner's order is 404 in the dashboard");
+    const anyStore = await page(`/admin/stores/${store._id}`, tokens.superadmin);
+    ok(anyStore.status === 200 && anyStore.text.includes(store.name), "super admin still opens every store");
+  } finally { await db.collection("stores").deleteOne({ _id: mine._id }); }
 }
 
 /* ---------------------------------------------------------------- 4. real sign-in forms */

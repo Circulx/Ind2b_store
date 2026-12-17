@@ -1,7 +1,10 @@
 import "server-only";
 import { requireStaff, requireSuperAdmin as requireSuper } from "@/lib/auth/server";
 
-/** Any IND2B staff member (admin or super admin). */
+/**
+ * An admin (sees only the stores they own) or a super admin (sees the classic platform console).
+ * Pages opened by both must check the role before loading data.
+ */
 export const requireAdmin = () => requireStaff("/admin/login?next=/admin");
 /** Super admins only (complete control of the platform). */
 export const requireSuperAdmin = () => requireSuper();

@@ -4,16 +4,17 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getStore, setAppStatus, updateStore } from "@/lib/services";
 import { audit } from "@/lib/security/audit";
-import { requireAdmin } from "@/lib/portals/admin";
+import { requireSuperAdmin } from "@/lib/portals/admin";
 
 /**
- * All admin mutations: re-check the role (Server Actions are public POST
+ * Platform decisions (suspend a store, KYC, plugin review): super admins only. Admins manage
+ * their own stores through /dashboard. Each action: re-check the role (Server Actions are public POST
  * endpoints), validate input, call the owning service, write the audit log.
  */
 
 const storeAction = z.object({ storeId: z.string().min(1), action: z.enum(["suspend", "restore"]), reason: z.string().trim().max(500).optional() });
 export async function storeStatusAction(fd: FormData) {
-  const s = await requireAdmin();
+  const s = await requireSuperAdmin();
   const p = storeAction.safeParse(Object.fromEntries(fd));
   if (!p.success) return;
   const store = await getStore(p.data.storeId);
@@ -27,7 +28,7 @@ export async function storeStatusAction(fd: FormData) {
 
 const kyc = z.object({ storeId: z.string().min(1), decision: z.enum(["approve", "reject"]), note: z.string().trim().max(1000).optional() });
 export async function decideKyc(fd: FormData) {
-  const s = await requireAdmin();
+  const s = await requireSuperAdmin();
   const p = kyc.safeParse(Object.fromEntries(fd));
   if (!p.success) return;
   if (p.data.decision === "reject" && !p.data.note) return;
@@ -41,7 +42,7 @@ export async function decideKyc(fd: FormData) {
 
 const review = z.object({ appId: z.string().min(1), decision: z.enum(["published", "rejected", "in_review"]), note: z.string().trim().max(1000).optional() });
 export async function reviewApp(fd: FormData) {
-  const s = await requireAdmin();
+  const s = await requireSuperAdmin();
   const p = review.safeParse(Object.fromEntries(fd));
   if (!p.success) return;
   if (p.data.decision === "rejected" && !p.data.note) return;

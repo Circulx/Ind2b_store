@@ -20,14 +20,15 @@ const APP_HOSTS = new Set([
 const RESERVED = new Set(["www", "api", "admin", "dashboard", "app", "auth", "cdn", "img", "mail", "static"]);
 const IMG_HOSTS = process.env.CLOUDINARY_CLOUD_NAME || process.env.CLOUDINARY_URL ? " https://res.cloudinary.com" : "";
 
-function csp(nonce: string, https: boolean) {
+/** `open`: storefront pages let plugin embeds (analytics, ad pixels) send data to their own https servers. Scripts still need the nonce. */
+function csp(nonce: string, https: boolean, open = false) {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isProd ? "" : " 'unsafe-eval'"}`,
     "style-src 'self' 'unsafe-inline'",            // theme colours are applied as inline CSS variables
-    `img-src 'self' data: blob:${IMG_HOSTS}`,
+    `img-src 'self' data: blob:${IMG_HOSTS}${open ? " https:" : ""}`,
     "font-src 'self' data:",
-    `connect-src 'self'${isProd ? "" : " ws: wss:"}`,
+    `connect-src 'self'${open ? " https:" : ""}${isProd ? "" : " ws: wss:"}`,
     "frame-src 'none'",
     "frame-ancestors 'none'",
     "object-src 'none'",
@@ -54,7 +55,7 @@ export async function proxy(req: NextRequest) {
 
   const https = req.nextUrl.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
   const nonce = btoa(crypto.randomUUID());
-  const policy = csp(nonce, isProd && https);
+  const policy = csp(nonce, isProd && https, !APP_HOSTS.has(host) || /^\/store(\/|$)/.test(pathname));
   // Never trust these from the browser; only this proxy sets them.
   const headers = new Headers(req.headers);
   headers.delete("x-ind2b-base");
@@ -104,7 +105,7 @@ export async function proxy(req: NextRequest) {
       area === "any" ||
       (area === "staff" && (session.role === "admin" || session.role === "superadmin")) ||
       (area === "super" && session.role === "superadmin") ||
-      (area === "merchant" && session.role === "merchant")
+      (area === "merchant" && (session.role === "merchant" || session.role === "admin"))   // admins manage the stores they own
     );
     if (!allowed) {
       if (isApi) return secure(NextResponse.json({ error: "unauthorized" }, { status: 401 }), policy, isProd && https);

@@ -2,10 +2,13 @@ import Link from "next/link";
 import { Card, KpiCard, PageHeader, StatusPill, Table, Td, Th, buttonClass, formatINR, formatINRCompact, formatNumber } from "@/components/ui";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { BarChart } from "@/components/ui/bar-chart";
-import { CardHead, Empty, STORE_TONE, fmtDateTime, hideBelow } from "@/components/superadmin/bits";
+import { CardHead, Empty, STORE_TONE, hideBelow } from "@/components/superadmin/bits";
 import { ORDER_STATUS } from "@/lib/types";
 import { navCounts, platformOverview } from "@/lib/services/platform";
-import { recentAudit } from "@/lib/security/audit";
+import { ONLINE_MINUTES, liveNow, platformActivity, storesPulse } from "@/lib/services/activity";
+import { ActivityTable } from "@/components/superadmin/activity-table";
+import { AutoRefresh } from "@/components/superadmin/auto-refresh";
+import { ROLE_LABEL } from "@/components/admin/roles";
 import { requireSuperAdminPortal } from "@/lib/portals/superadmin";
 import { revealedStoreIds } from "@/lib/security/privacy";
 import { Sealed } from "@/components/superadmin/sealed";
@@ -21,9 +24,11 @@ const QUICK: { href: string; icon: IconName; label: string; sub: string }[] = [
   { href: "/superadmin/sessions", icon: "monitor", label: "Sessions", sub: "Sign anyone out" },
 ];
 
+const count = (n: number, one: string) => `${formatNumber(n)} ${one}${n === 1 ? "" : "s"}`;
+
 export default async function SuperAdminHome() {
   const session = await requireSuperAdminPortal();
-  const [o, counts, log, open] = await Promise.all([platformOverview(), navCounts(), recentAudit(8), revealedStoreIds(session)]);
+  const [o, counts, live, pulse, feed, open] = await Promise.all([platformOverview(), navCounts(), liveNow(), storesPulse(), platformActivity({ limit: 15 }), revealedStoreIds(session)]);
   const hour = Number(new Date().toLocaleString("en-IN", { hour: "numeric", hour12: false, timeZone: "Asia/Kolkata" }));
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const attention = [
@@ -31,6 +36,10 @@ export default async function SuperAdminHome() {
     counts.plugins && { href: "/superadmin/plugins", icon: "layers" as const, text: `${counts.plugins} plugin${counts.plugins === 1 ? "" : "s"} in review` },
     counts.unfulfilled && { href: "/superadmin/orders?status=unfulfilled", icon: "truck" as const, text: `${counts.unfulfilled} unfulfilled order${counts.unfulfilled === 1 ? "" : "s"}` },
     o.stores.suspended && { href: "/superadmin/stores?status=suspended", icon: "alert" as const, text: `${o.stores.suspended} suspended store${o.stores.suspended === 1 ? "" : "s"}` },
+    live.domains.length && { href: `/superadmin/stores/${live.domains[0]}`, icon: "globe" as const, text: `${live.domains.length} custom domain${live.domains.length === 1 ? "" : "s"} to verify` },
+    live.reviews && { href: "/superadmin/activity?type=review", icon: "star" as const, text: `${live.reviews} review${live.reviews === 1 ? "" : "s"} waiting for store owners` },
+    live.quotes && { href: "/superadmin/activity?type=lead", icon: "inbox" as const, text: `${live.quotes} new quote request${live.quotes === 1 ? "" : "s"}` },
+    live.soldOut && { href: "/superadmin/products?status=active", icon: "box" as const, text: `${live.soldOut} live product${live.soldOut === 1 ? "" : "s"} out of stock` },
   ].filter(Boolean) as { href: string; icon: IconName; text: string }[];
 
   return (
@@ -38,6 +47,8 @@ export default async function SuperAdminHome() {
       <PageHeader eyebrow="Super admin control centre" title={`${greet}, ${session.name.split(" ")[0]}`}
         subtitle="Everything on IND2B in one place: stores, money, people and security."
         actions={<>
+          <AutoRefresh />
+          <Link href="/superadmin/stores/new" className={buttonClass("secondary", "md")}><Icon name="store" size={17} />Create store</Link>
           <Link href="/superadmin/users#create" className={buttonClass("primary", "md")}><Icon name="plus" size={17} />New account</Link>
           <Link href="/admin" className={buttonClass("secondary", "md")}>Classic admin</Link>
         </>} />
@@ -52,13 +63,31 @@ export default async function SuperAdminHome() {
         </div>
       )}
 
+      <div>
+        <h2 className="mb-3 font-semibold">Right now</h2>
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <KpiCard label={`Online · last ${ONLINE_MINUTES} min`} value={live.online.admins + live.online.merchants + live.online.superadmins + live.online.shoppers}
+            hint={`${count(live.online.admins + live.online.merchants, "store owner")} · ${count(live.online.shoppers, "signed-in shopper")}`} icon="monitor" />
+          <KpiCard label="Orders today" value={formatNumber(live.orders)} hint={`${formatINRCompact(live.salesPaise)} sales`} icon="receipt" />
+          <KpiCard label="Active carts" value={formatNumber(live.carts)} hint={<Link href="/superadmin/activity?type=cart" className="font-semibold text-teal-700">See carts</Link>} icon="cart" />
+          <KpiCard label="New today" value={live.newStores + live.accounts + live.newShoppers + live.products}
+            hint={[count(live.newStores, "store"), count(live.accounts, "account"), count(live.newShoppers, "shopper"), count(live.products, "product")].join(" · ")} icon="plus" />
+        </div>
+      </div>
+
+      <Card>
+        <CardHead title="What is happening" action={<Link href="/superadmin/activity" className="text-sm font-semibold text-teal-700">All activity</Link>} />
+        <ActivityTable rows={feed} open={open} />
+      </Card>
+
+      <h2 className="-mb-3 font-semibold">Platform totals</h2>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <KpiCard label="GMV · last 14 days" value={formatINRCompact(o.gmv14dPaise)} hint={`${formatNumber(o.orders14d)} orders`} icon="rupee" />
         <KpiCard label="Subscription MRR" value={formatINRCompact(o.mrrPaise)} hint="Paid plans, live stores" icon="wallet" />
         <KpiCard label="Stores" value={formatNumber(o.stores.total)} hint={`${o.stores.active} live · ${o.stores.setup} in setup`} icon="store" />
-        <KpiCard label="Merchants" value={formatNumber(o.users.merchants)} hint={`${o.stores.kycVerified} KYC verified stores`} icon="building" />
+        <KpiCard label="Store owners" value={formatNumber(o.users.merchants + o.users.admins)} hint={`${count(o.users.admins, "admin")} · ${count(o.users.merchants, "merchant")}`} icon="building" />
         <KpiCard label="Shopper accounts" value={formatNumber(o.users.shoppers)} hint="Across all stores" icon="user" />
-        <KpiCard label="Staff" value={o.users.admins + o.users.superadmins} hint={`${o.users.superadmins} super admin${o.users.superadmins === 1 ? "" : "s"}`} icon="users" />
+        <KpiCard label="KYC verified stores" value={o.stores.kycVerified} hint={`${o.users.superadmins} super admin${o.users.superadmins === 1 ? "" : "s"} on the platform`} icon="shield" />
         <KpiCard label="Signed-in devices" value={formatNumber(o.users.devices)} hint={<Link href="/superadmin/sessions" className="font-semibold text-teal-700">Manage sessions</Link>} icon="monitor" />
         <KpiCard label="Disabled accounts" value={o.users.disabled} hint={<Link href="/superadmin/users?tab=disabled" className="font-semibold text-teal-700">Review</Link>} icon="lock" />
       </div>
@@ -109,18 +138,18 @@ export default async function SuperAdminHome() {
           </Table>
         </Card>
         <Card>
-          <CardHead title="Recent activity" action={<Link href="/superadmin/audit" className="text-sm font-semibold text-teal-700">Audit log</Link>} />
+          <CardHead title="Stores and who runs them" action={<Link href="/superadmin/stores" className="text-sm font-semibold text-teal-700">All stores</Link>} />
           <Table>
-            <thead><tr><Th>When</Th><Th>Who</Th><Th>Action</Th></tr></thead>
+            <thead><tr><Th>Store</Th><Th>Run by</Th><Th right className={hideBelow.sm}>Orders, 7 days</Th><Th right>To fulfil</Th><Th right className={hideBelow.md}>Products</Th></tr></thead>
             <tbody>
-              {log.map((l) => (
-                <tr key={l.id}>
-                  <Td className="whitespace-nowrap text-xs text-muted">{fmtDateTime(l.at)}</Td>
-                  <Td className="text-sm">{l.actorName}</Td>
-                  <Td><span className="font-mono text-xs">{l.action}</span><div className="max-w-[220px] truncate font-mono text-[11px] text-muted">{l.target}</div></Td>
+              {pulse.map((p) => (
+                <tr key={p.id} className="hover:bg-subtle">
+                  <Td><Link href={`/superadmin/stores/${p.id}`} className="font-medium text-teal-700">{p.name}</Link><div className="mt-1"><StatusPill tone={STORE_TONE[p.status]!}>{p.status}</StatusPill></div></Td>
+                  <Td>{p.owner ? <><Link href={`/superadmin/users/${p.ownerId}`} className="text-teal-700">{p.owner.name}</Link><div className="text-xs text-muted">{ROLE_LABEL[p.owner.role].label}</div></> : "—"}</Td>
+                  <Td right className={hideBelow.sm}>{p.week}</Td><Td right>{p.open}</Td><Td right className={hideBelow.md}>{p.products}</Td>
                 </tr>
               ))}
-              {log.length === 0 && <Empty colSpan={3}>No recorded actions yet.</Empty>}
+              {pulse.length === 0 && <Empty colSpan={5}>No stores yet.</Empty>}
             </tbody>
           </Table>
         </Card>

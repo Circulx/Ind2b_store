@@ -19,6 +19,7 @@ const MESSAGES: Record<string, { tone: "ok" | "warn"; text: string }> = {
   "error:self": { tone: "warn", text: "You cannot change your own role or disable yourself. Ask another super admin." },
   "error:last_superadmin": { tone: "warn", text: "This is the last active super admin. Add another super admin first." },
   "error:not_staff": { tone: "warn", text: "Merchant accounts cannot be turned into staff. Create a separate staff account." },
+  "error:owns_stores": { tone: "warn", text: "This account still owns stores. Transfer the stores first." },
   "error:not_found": { tone: "warn", text: "That account no longer exists." },
   "error:failed": { tone: "warn", text: "Something went wrong. Please try again." },
 };
@@ -28,7 +29,7 @@ export default async function UserDetail({ params, searchParams }: { params: Pro
   const [session, { id }, sp] = await Promise.all([requireSuperAdmin(), params, searchParams]);
   const user = await getUser(id);
   if (!user) notFound();
-  const [sessions, stores, superCount] = await Promise.all([listSessions(user.id), user.role === "merchant" ? listStoresForOwner(user.id) : Promise.resolve([]), countActiveSuperAdmins()]);
+  const [sessions, stores, superCount] = await Promise.all([listSessions(user.id), user.role !== "superadmin" ? listStoresForOwner(user.id) : Promise.resolve([]), countActiveSuperAdmins()]);
   const self = user.id === session.userId;
   const msg = sp.ok ? MESSAGES[`ok:${sp.ok}`] : sp.error ? MESSAGES[`error:${sp.error}`] : undefined;
   const lastSuper = user.role === "superadmin" && user.status === "active" && superCount <= 1;
@@ -49,7 +50,7 @@ export default async function UserDetail({ params, searchParams }: { params: Pro
         <div className="flex flex-col gap-5">
           <Card className="p-5"><dl className="grid grid-cols-[140px_1fr] gap-y-2.5 text-sm">{rows.map(([k, v]) => <Fragment key={k}><dt className="text-muted">{k}</dt><dd>{v}</dd></Fragment>)}</dl></Card>
 
-          {user.role === "merchant" && (
+          {user.role !== "superadmin" && (
             <Card>
               <h2 className="p-5 pb-3 font-semibold">Stores ({stores.length})</h2>
               <Table><thead><tr><Th>Store</Th><Th>Plan</Th><Th>Status</Th></tr></thead>
@@ -89,7 +90,7 @@ export default async function UserDetail({ params, searchParams }: { params: Pro
           {user.role !== "merchant" && (
             <Card className="flex flex-col gap-3 p-5">
               <h2 className="font-semibold">Staff role</h2>
-              <p className="text-sm text-muted">Super admins have complete control: users, staff, plans, shopper accounts and the audit log. Admins handle KYC, stores and plugins.</p>
+              <p className="text-sm text-muted">Super admins have complete control: users, staff, plans, shopper accounts and the audit log. Admins create and manage only their own stores.</p>
               {self ? <p className="text-sm text-muted">You cannot change your own role.</p>
                 : lastSuper ? <p className="text-sm text-warn">This is the last active super admin, so the role cannot be changed.</p>
                 : (
@@ -105,7 +106,7 @@ export default async function UserDetail({ params, searchParams }: { params: Pro
           <Card className="flex flex-col gap-3 p-5">
             <h2 className="font-semibold">{user.status === "active" ? "Disable account" : "Enable account"}</h2>
             <p className="text-sm text-muted">{user.status === "active"
-              ? user.role === "merchant" ? "Blocks sign-in and ends every session. Their stores stay online; suspend a store separately under Stores." : "Blocks sign-in and ends every session."
+              ? user.role !== "superadmin" ? "Blocks sign-in and ends every session. Their stores stay online; suspend a store separately under Stores." : "Blocks sign-in and ends every session."
               : "The user can sign in again with their password."}</p>
             {self ? <p className="text-sm text-muted">You cannot disable yourself.</p>
               : lastSuper ? <p className="text-sm text-warn">The last active super admin cannot be disabled.</p>

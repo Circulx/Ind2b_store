@@ -16,7 +16,7 @@ export default async function UserControl({ params, searchParams }: { params: Pr
   const [session, { id }, sp] = await Promise.all([requireSuperAdminPortal(), params, searchParams]);
   const user = await getUser(id);
   if (!user) notFound();
-  const [sessions, stores, superCount] = await Promise.all([listSessions(user.id), user.role === "merchant" ? listStoresForOwner(user.id) : Promise.resolve([]), countActiveSuperAdmins()]);
+  const [sessions, stores, superCount] = await Promise.all([listSessions(user.id), user.role !== "superadmin" ? listStoresForOwner(user.id) : Promise.resolve([]), countActiveSuperAdmins()]);
   const self = user.id === session.userId;
   const lastSuper = user.role === "superadmin" && user.status === "active" && superCount <= 1;
   const here = `/superadmin/users/${user.id}`;
@@ -44,9 +44,10 @@ export default async function UserControl({ params, searchParams }: { params: Pr
 
           <EditAccountForm userId={user.id} name={user.name} email={user.email} phone={user.phone} />
 
-          {user.role === "merchant" && (
+          {user.role !== "superadmin" && (
             <Card>
-              <CardHead title={`Stores (${stores.length})`} sub={stores.length ? "Transfer or delete these before deleting the account." : undefined} />
+              <CardHead title={`Stores (${stores.length})`} sub={stores.length ? "Transfer or delete these before deleting the account." : undefined}
+                action={user.status === "active" && <Link href={`/superadmin/stores/new?owner=${user.id}`} className="text-sm font-semibold text-teal-700">Create store</Link>} />
               <Table>
                 <thead><tr><Th>Store</Th><Th className={hideBelow.sm}>Plan</Th><Th>Status</Th></tr></thead>
                 <tbody>
@@ -89,7 +90,7 @@ export default async function UserControl({ params, searchParams }: { params: Pr
           {user.role !== "merchant" && (
             <Card className="flex flex-col gap-3 p-4 sm:p-5">
               <h2 className="font-semibold">Staff role</h2>
-              <p className="text-sm text-muted">Super admins have complete control. Admins handle KYC, stores and plugins in /admin.</p>
+              <p className="text-sm text-muted">Super admins have complete control. Admins create and manage only their own stores.</p>
               {self ? <p className="text-sm text-muted">You cannot change your own role.</p>
                 : lastSuper ? <p className="text-sm text-warn">This is the last active super admin, so the role cannot be changed.</p>
                 : user.role === "superadmin"
@@ -101,7 +102,7 @@ export default async function UserControl({ params, searchParams }: { params: Pr
           <Card className="flex flex-col gap-3 p-4 sm:p-5">
             <h2 className="font-semibold">{user.status === "active" ? "Disable account" : "Enable account"}</h2>
             <p className="text-sm text-muted">{user.status === "active"
-              ? user.role === "merchant" ? "Blocks sign-in and ends every session. Their stores stay online; suspend stores separately." : "Blocks sign-in and ends every session."
+              ? user.role !== "superadmin" ? "Blocks sign-in and ends every session. Their stores stay online; suspend stores separately." : "Blocks sign-in and ends every session."
               : "The user can sign in again with their password."}</p>
             {self ? <p className="text-sm text-muted">You cannot disable yourself.</p>
               : lastSuper ? <p className="text-sm text-warn">The last active super admin cannot be disabled.</p>
@@ -113,7 +114,7 @@ export default async function UserControl({ params, searchParams }: { params: Pr
 
           <Card className="flex flex-col gap-3 border-[#e6b8b3] p-4 sm:p-5">
             <h2 className="font-semibold text-bad">Delete account</h2>
-            <p className="text-sm text-muted">Removes the account and signs it out. Audit entries keep the name. {user.role === "merchant" && "Only possible once the merchant owns no stores."}</p>
+            <p className="text-sm text-muted">Removes the account and signs it out. Audit entries keep the name. {user.role !== "superadmin" && "Only possible once the account owns no stores."}</p>
             {self ? <p className="text-sm text-muted">You cannot delete yourself.</p>
               : lastSuper ? <p className="text-sm text-warn">The last active super admin cannot be deleted.</p>
               : stores.length > 0 ? <p className="text-sm text-warn">Owns {stores.length} store{stores.length === 1 ? "" : "s"}. Transfer or delete them first.</p>

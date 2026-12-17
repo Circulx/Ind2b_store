@@ -126,12 +126,12 @@ export async function updateStoreProfile(storeId: string, patch: { name: string;
   if (res.matchedCount === 0) throw new Error("not_found");
 }
 
-/** Moves a store to another merchant account. The new owner must be an active merchant. */
+/** Moves a store to another merchant or admin account. The new owner must be an active merchant or admin. */
 export async function transferStoreOwner(storeId: string, newOwnerEmail: string) {
   await connectDb();
   const owner = await UserModel.findOne({ email: newOwnerEmail.trim().toLowerCase() }).lean();
   if (!owner) throw new Error("owner_not_found");
-  if (owner.role !== "merchant") throw new Error("owner_not_merchant");
+  if (owner.role === "superadmin") throw new Error("owner_not_merchant");
   if ((owner.status ?? "active") === "disabled") throw new Error("owner_disabled");
   const store = await StoreModel.findById(String(storeId), { ownerId: 1 }).lean();
   if (!store) throw new Error("not_found");

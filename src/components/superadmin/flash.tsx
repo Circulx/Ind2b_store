@@ -4,6 +4,7 @@ import { Banner } from "@/components/ui";
 const OK: Record<string, string> = {
   store_status: "Store status updated.",
   plan: "Plan saved.",
+  store_created: "Store created. Its owner can manage it straight away.",
   kyc_approve: "KYC approved. The merchant is verified.",
   kyc_reject: "KYC rejected. The merchant sees your reason in their dashboard.",
   kyc_reset: "KYC reset. The merchant can submit documents again.",
@@ -42,6 +43,11 @@ const OK: Record<string, string> = {
   bulk_everyone: "Everyone except you was signed out.",
   privacy_revealed: "Merchant data of this store is revealed to you for 15 minutes. The reason was recorded in the audit log.",
   privacy_hidden: "Merchant data of this store is encrypted again.",
+  plugin_created: "Plugin created. Merchants can install it from their Plugins page once it is published.",
+  plugin_updated: "Plugin saved. Stores that installed it pick up the change straight away.",
+  plugin_deleted: "Plugin deleted.",
+  template_activated: "Template is visible to merchants again.",
+  template_deactivated: "Template hidden from merchants. Stores that already use it are unchanged.",
 };
 
 const ERROR: Record<string, string> = {
@@ -50,13 +56,15 @@ const ERROR: Record<string, string> = {
   self: "You cannot do that to your own account. Ask another super admin.",
   last_superadmin: "This is the last active super admin. Add another super admin first.",
   not_staff: "Merchant accounts cannot be turned into staff. Create a separate staff account.",
-  owns_stores: "This merchant still owns stores. Transfer or delete the stores first.",
+  owns_stores: "This account still owns stores. Transfer or delete the stores first.",
   reason_required: "Give a reason when suspending a store. The merchant sees it.",
   note_required: "Add a note explaining the rejection.",
   unknown_app: "This plugin is not published, so it cannot be installed.",
   status_changed: "Someone else changed this order a moment ago. Check it and try again.",
   restock_failed: "Order status changed, but its items could not be returned to stock. Ask the merchant to correct the stock.",
   reveal_reason: "Give a reason of at least 10 characters to reveal merchant data. It is recorded in the audit log.",
+  in_use: "Stores still use this plugin, so it cannot be deleted. Delist it instead; stores that installed it keep it.",
+  not_deletable: "Built-in plugins cannot be deleted. Delist them instead.",
   failed: "Something went wrong. Please try again.",
 };
 

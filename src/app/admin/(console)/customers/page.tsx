@@ -1,14 +1,16 @@
 import { listAllCustomerAccounts } from "@/lib/services";
 import { Card, PageHeader, SearchInput, StatusPill, Table, Td, Th } from "@/components/ui";
 import { ConfirmSubmit } from "@/components/dashboard/confirm-submit";
-import { requireSuperAdmin, storeLink } from "@/lib/portals/admin";
+import { requireAdmin, storeLink } from "@/lib/portals/admin";
 import { setCustomerStatusAction } from "@/actions/superadmin";
+import { StoreAdminCustomers } from "@/components/admin/store-admin-customers";
 
-export const metadata = { title: "Shopper accounts" };
+export const metadata = { title: "Customers" };
 
-/** Super admin: shopper accounts across every store. */
-export default async function Customers({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const [, { q = "" }] = await Promise.all([requireSuperAdmin(), searchParams]);
+/** Super admin: shopper accounts across every store. Admin: customers who ordered from their own stores. */
+export default async function Customers({ searchParams }: { searchParams: Promise<{ q?: string; store?: string }> }) {
+  const [session, { q = "", store }] = await Promise.all([requireAdmin(), searchParams]);
+  if (session.role !== "superadmin") return <StoreAdminCustomers ownerId={session.userId} q={q} storeId={store} />;
   const rows = await listAllCustomerAccounts({ q, limit: 500 });
   return (
     <div className="flex flex-col gap-5">

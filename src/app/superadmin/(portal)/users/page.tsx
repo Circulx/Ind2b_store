@@ -20,7 +20,7 @@ export default async function Users({ searchParams }: { searchParams: Promise<{ 
   const [devices, stores] = await Promise.all([countActiveSessions(users.map((u) => u.id)), storeCountsByOwner(users.map((u) => u.id))]);
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Users & staff" subtitle="Open an account to edit it, change its role, disable it, sign it out, set a password or delete it." />
+      <PageHeader title="Users & staff" subtitle="Super admins, admins and merchants. Open an account to see its stores, edit it, change its role, disable it, sign it out, set a password or delete it." />
       <Flash sp={sp} />
       <Tabs items={TABS.map(([k, label]) => ({ label, href: `/superadmin/users${k === "all" ? "" : `?tab=${k}`}`, active: tab === k }))} />
       <div className="grid-cols-1 grid gap-5 xl:grid-cols-[1fr_380px]">
@@ -39,7 +39,7 @@ export default async function Users({ searchParams }: { searchParams: Promise<{ 
                     </Td>
                     <Td><StatusPill tone={ROLE_LABEL[u.role].tone} dot={false}>{ROLE_LABEL[u.role].label}</StatusPill></Td>
                     <Td className={hideBelow.sm}><StatusPill tone={u.status === "active" ? "ok" : "bad"}>{u.status === "active" ? "Active" : "Disabled"}</StatusPill></Td>
-                    <Td right className={hideBelow.md}>{u.role === "merchant" ? stores.get(u.id) ?? 0 : "—"}</Td>
+                    <Td right className={hideBelow.md}>{u.role !== "superadmin" ? stores.get(u.id) ?? 0 : "—"}</Td>
                     <Td right className={hideBelow.md}>{devices.get(u.id) ?? 0}</Td>
                     <Td className={`whitespace-nowrap text-muted ${hideBelow.lg}`}>{fmtDateTime(u.lastLoginAt)}</Td>
                   </tr>

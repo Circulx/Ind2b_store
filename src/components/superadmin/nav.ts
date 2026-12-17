@@ -3,7 +3,7 @@ import type { PortalNavGroup } from "./shell";
 /** Navigation of the super admin control centre. Counts highlight work waiting. */
 export function portalNav(counts: { kyc: number; plugins: number; unfulfilled: number }): PortalNavGroup[] {
   return [
-    { items: [{ label: "Dashboard", href: "/superadmin", icon: "home", exact: true }] },
+    { items: [{ label: "Dashboard", href: "/superadmin", icon: "home", exact: true }, { label: "Live activity", href: "/superadmin/activity", icon: "chart-line" }] },
     {
       title: "Commerce",
       items: [

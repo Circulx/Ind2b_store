@@ -7,7 +7,9 @@ import { z } from "zod";
 import {
   adminSetPassword, createUser, isKnownApp, deleteDiscount, deleteProduct, getProduct, getStore, getUser, installApp, passwordProblem, recordLogin,
   revokeOwnSession, revokeUserSessions, setAppStatus, setCustomerStatus, setStaffRole, setUserStatus, toggleDiscount, uninstallApp, updateStore,
-  isPlanId, updatePlan, upsertProduct, verifyLogin, type OrderStatus, type PaymentStatus,
+  createStore, isPlanId, isSlugAvailable, getTemplate, updatePlan, upsertProduct, verifyLogin, createTemplate, updateTemplate, setTemplateActive,
+  createConfigApp, updateApp, deleteConfigApp, findApp,
+  type AppCategory, type PluginType, type OrderStatus, type PaymentStatus, type Section, type StoreCategory, type ThemeTokens,
 } from "@/lib/services";
 import {
   deleteCustomerAccount, deleteStoreCascade, deleteUserAccount, forceOrderStatus, getAnyOrder, productStoreId, revokeAnySession, revokeSessionsByScope,
@@ -39,13 +41,21 @@ const ERR: Record<string, string> = {
   not_staff: "Merchant accounts cannot be turned into staff. Create a separate staff account.",
   last_superadmin: "This is the last active super admin. Add another super admin first.",
   email_taken: "An account with this email already exists.",
-  owns_stores: "This merchant still owns stores. Transfer or delete the stores first.",
+  owns_stores: "This account still owns stores. Transfer or delete the stores first.",
   owner_not_found: "No account exists with that email.",
-  owner_not_merchant: "The new owner must be a merchant account, not staff.",
+  owner_not_merchant: "The new owner must be a merchant or an admin, not a super admin.",
   owner_disabled: "The new owner's account is disabled. Enable it first.",
-  same_owner: "That merchant already owns this store.",
+  same_owner: "That account already owns this store.",
   unknown_app: "This plugin is not published, so it cannot be installed.",
   status_changed: "Someone else changed this order a moment ago. Check it and try again.",
+  invalid_name: "Give the plugin a name of at least 2 characters.",
+  invalid_id: "That plugin id is not valid. Use lowercase letters, numbers and dashes, starting with a letter.",
+  id_taken: "A plugin with that id already exists. Change the name or id.",
+  invalid_script_src: "The script address must start with https://.",
+  embed_required: "Add a script address or inline code for the embed.",
+  embed_no_tags: "Paste only the JavaScript, without <script> tags. The platform adds them.",
+  invalid_type: "Choose a plugin type.",
+  invalid_category: "Choose a category.",
 };
 const errKey = (e: unknown) => (e instanceof Error && ERR[e.message] ? e.message : "failed");
 const errText = (e: unknown) => ERR[errKey(e)] ?? "Something went wrong. Please try again.";
@@ -184,6 +194,41 @@ export async function editStoreAction(id: string, _prev: PortalState, fd: FormDa
   await audit(s, "store.profile_edited", sid, { name: p.data.name, category: p.data.category, fields: Object.keys(p.data) });
   refresh();
   return { ok: "Store details saved." };
+}
+
+const newStore = z.object({
+  ownerId: z.string().regex(/^usr_[A-Za-z0-9_-]{2,40}$/, "Choose the owner."),
+  name: z.string().trim().min(2, "Enter the store name.").max(60),
+  slug: z.string().trim().toLowerCase().regex(/^[a-z0-9](?:[a-z0-9-]{1,28})[a-z0-9]$/, "Use 3–30 lowercase letters, numbers or hyphens."),
+  category: z.enum(["fashion", "electronics", "grocery", "beauty", "home", "food", "b2b", "other"]),
+  templateId: z.string().min(1, "Choose a template.").max(60),
+  plan: z.string(),
+});
+
+/** /superadmin/stores/new — creates a store and gives it to an admin or merchant, who then manages it. */
+export async function createStoreForOwnerAction(_prev: PortalState, fd: FormData): Promise<PortalState> {
+  const s = await requireSuperAdminPortal();
+  const values = Object.fromEntries(["ownerId", "name", "slug", "category", "templateId", "plan"].map((k) => [k, field(fd, k).slice(0, 100)]));
+  const p = newStore.safeParse(values);
+  if (!p.success) return { fieldErrors: Object.fromEntries(p.error.issues.map((i) => [String(i.path[0]), i.message])), values };
+  const { ownerId, plan, ...input } = p.data;
+  if (!isPlanId(plan)) return { fieldErrors: { plan: "Choose a plan." }, values };
+  const owner = await getUser(ownerId);
+  if (!owner || owner.role === "superadmin" || owner.status !== "active") return { fieldErrors: { ownerId: "Choose an active admin or merchant." }, values };
+  if (!(await getTemplate(input.templateId))) return { fieldErrors: { templateId: "Choose a template." }, values };
+  if (!(await isSlugAvailable(input.slug))) return { fieldErrors: { slug: "That address is taken or reserved. Try another." }, values };
+  let id: string;
+  try {
+    const store = await createStore({ ownerId: owner.id, email: owner.email, ...input });
+    id = store.id;
+    if (plan !== store.plan) await updateStore(id, { plan: plan as "starter" | "grow" | "pro" });
+  } catch (e) {
+    if (e instanceof Error && e.message === "slug_taken") return { fieldErrors: { slug: "That address is taken. Try another." }, values };
+    return { error: errText(e), values };
+  }
+  await audit(s, "store.created", id, { ownerId: owner.id, plan });
+  refresh();
+  redirect(withFlash(`${PORTAL}/stores/${id}`, "ok", "store_created"));
 }
 
 export async function transferStoreAction(id: string, _prev: PortalState, fd: FormData): Promise<PortalState> {
@@ -566,4 +611,171 @@ export async function updatePlanAction(planId: string, _prev: PortalState, fd: F
   await audit(s, "plan.updated", planId, r);
   revalidatePath("/", "layout");
   return { ok: `${p.data.name} saved. Pricing pages, merchant settings and both admin consoles now show the new values.` };
+}
+
+/* ================================================================== store templates (MongoDB) */
+const CATEGORIES = ["fashion", "electronics", "grocery", "beauty", "home", "food", "b2b", "other"] as const;
+const COLOUR = z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Use a #RRGGBB colour.");
+const tokensSchema = z.object({
+  primary: COLOUR, accent: COLOUR, background: COLOUR, text: COLOUR, onPrimary: COLOUR, onAccent: COLOUR,
+  surface: COLOUR, muted: COLOUR, border: COLOUR,
+  radius: z.coerce.number().min(0).max(24),
+  font: z.enum(["sans", "serif", "display", "rounded", "mono"]),
+  cardStyle: z.enum(["flat", "bordered", "elevated"]),
+});
+const sectionSchema = z.object({
+  id: z.string().min(2).max(40),
+  type: z.enum([
+    "announcement", "header", "hero", "featured-products", "collection-list", "image-with-text",
+    "rich-text", "testimonials", "newsletter", "footer",
+    "slideshow", "promo-cards", "trust-badges", "countdown", "faq", "logo-cloud",
+    "multi-column", "video", "contact-form", "map", "cta-banner", "stats", "gallery",
+    "shipping-banner", "spacer",
+    "rfq-form", "reviews", "whatsapp-button",
+  ]),
+  hidden: z.boolean().optional(),
+  settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
+});
+const templateBodySchema = z.object({
+  name: z.string().trim().min(2, "Enter the template name.").max(60),
+  tagline: z.string().trim().max(160),
+  bestFor: z.array(z.enum(CATEGORIES)).min(1, "Pick at least one category.").max(6),
+  free: z.boolean(),
+  active: z.boolean(),
+  tokens: tokensSchema,
+  sections: z.array(sectionSchema).min(2, "Add at least two sections.").max(40),
+});
+
+export type TemplateSaveState = { ok?: string; error?: string; fieldErrors?: Record<string, string>; id?: string };
+
+function parseTemplateBody(raw: unknown): { data: z.infer<typeof templateBodySchema> } | { error: string; fieldErrors?: Record<string, string> } {
+  const p = templateBodySchema.safeParse(raw);
+  if (!p.success) {
+    const fieldErrors = Object.fromEntries(p.error.issues.map((i) => [String(i.path[0] ?? "form"), i.message]));
+    return { error: p.error.issues[0]?.message ?? "Check the form and try again.", fieldErrors };
+  }
+  return { data: p.data };
+}
+
+/** Creates a new store template and returns its id so the builder can redirect. */
+export async function createTemplateAction(_prev: TemplateSaveState, payload: unknown): Promise<TemplateSaveState> {
+  const s = await requireSuperAdminPortal();
+  const parsed = parseTemplateBody(payload);
+  if ("error" in parsed) return parsed;
+  try {
+    const t = await createTemplate({
+      name: parsed.data.name, tagline: parsed.data.tagline, bestFor: parsed.data.bestFor as StoreCategory[],
+      free: parsed.data.free, active: parsed.data.active, tokens: parsed.data.tokens as ThemeTokens,
+      sections: parsed.data.sections as Section[],
+    });
+    await audit(s, "template.created", t.id, { name: t.name, free: t.free, sections: t.sections.length });
+    revalidatePath("/", "layout");
+    refresh();
+    return { ok: `Template “${t.name}” created.`, id: t.id };
+  } catch (e) {
+    if (e instanceof Error && e.message === "invalid_id") return { error: "That template id is not valid. Change the name and try again." };
+    if (e instanceof Error && e.message === "id_taken") return { error: "A template with that id already exists. Change the name." };
+    return { error: errText(e) };
+  }
+}
+
+/** Saves edits to an existing template (stores that already use it keep their own copy). */
+export async function updateTemplateAction(id: string, _prev: TemplateSaveState, payload: unknown): Promise<TemplateSaveState> {
+  const s = await requireSuperAdminPortal();
+  if (!/^[a-z][a-z0-9-]{1,39}$/.test(String(id))) return { error: ERR.not_found };
+  const parsed = parseTemplateBody(payload);
+  if ("error" in parsed) return parsed;
+  try {
+    const t = await updateTemplate(id, {
+      name: parsed.data.name, tagline: parsed.data.tagline, bestFor: parsed.data.bestFor as StoreCategory[],
+      free: parsed.data.free, active: parsed.data.active, tokens: parsed.data.tokens as ThemeTokens,
+      sections: parsed.data.sections as Section[],
+    });
+    await audit(s, "template.updated", t.id, { name: t.name, free: t.free, sections: t.sections.length, active: t.active });
+    revalidatePath("/", "layout");
+    refresh();
+    return { ok: `Template “${t.name}” saved.` };
+  } catch (e) {
+    return { error: errText(e) };
+  }
+}
+
+export async function setTemplateActiveAction(fd: FormData) {
+  const s = await requireSuperAdminPortal();
+  const id = z.string().regex(/^[a-z][a-z0-9-]{1,39}$/).safeParse(fd.get("templateId"));
+  const active = z.enum(["true", "false"]).safeParse(fd.get("active"));
+  if (!id.success || !active.success) fail(fd, `${PORTAL}/templates`, "invalid");
+  try {
+    await setTemplateActive(id.data!, active.data === "true");
+    await audit(s, active.data === "true" ? "template.activated" : "template.deactivated", id.data!);
+  } catch (e) {
+    fail(fd, `${PORTAL}/templates`, errKey(e));
+  }
+  revalidatePath("/", "layout");
+  refresh();
+  done(fd, `${PORTAL}/templates`, active.data === "true" ? "template_activated" : "template_deactivated");
+}
+
+/* ================================================================== plugin authoring */
+const PLUGIN_CATEGORIES = ["sales", "payments", "shipping", "marketing", "b2b", "compliance", "support"] as const;
+const PLUGIN_STATUS = ["published", "in_review"] as const;
+
+function readPlugin(fd: FormData) {
+  const defaults: Record<string, string> = {};
+  for (const [k, v] of fd.entries()) if (k.startsWith("d_")) defaults[k.slice(2)] = String(v);
+  return {
+    name: field(fd, "name"), developer: field(fd, "developer"), summary: field(fd, "summary"), description: field(fd, "description"), pricing: field(fd, "pricing"),
+    category: field(fd, "category") as AppCategory, status: field(fd, "status") as "published" | "in_review",
+    pluginType: field(fd, "pluginType") as PluginType, id: field(fd, "id"), defaults,
+    embed: { scriptSrc: field(fd, "embed_scriptSrc"), inlineCode: field(fd, "embed_inlineCode") },
+  };
+}
+const pluginValues = (fd: FormData) => Object.fromEntries([...fd.entries()].filter(([, v]) => typeof v === "string").map(([k, v]) => [k, String(v).slice(0, 4000)]));
+
+/** /superadmin/plugins/new */
+export async function createPluginAction(_prev: PortalState, fd: FormData): Promise<PortalState> {
+  const s = await requireSuperAdminPortal();
+  const p = readPlugin(fd);
+  const values = pluginValues(fd);
+  if (!(PLUGIN_STATUS as readonly string[]).includes(p.status) || !(PLUGIN_CATEGORIES as readonly string[]).includes(p.category)) return { error: errText(new Error("invalid_category")), values };
+  try {
+    const app = await createConfigApp({ ...p, id: p.id || undefined });
+    await audit(s, "app.created", app.id, { name: app.name, type: app.pluginType, status: app.status });
+  } catch (e) {
+    return { error: errText(e), values };
+  }
+  revalidatePath("/", "layout");
+  redirect(withFlash(`${PORTAL}/plugins`, "ok", "plugin_created"));
+}
+
+/** /superadmin/plugins/[id] — edits the listing of any plugin; config plugins also edit their preset values and embed. */
+export async function updatePluginAction(appId: string, _prev: PortalState, fd: FormData): Promise<PortalState> {
+  const s = await requireSuperAdminPortal();
+  const p = readPlugin(fd);
+  const values = pluginValues(fd);
+  if (!(await findApp(appId))) return { error: errText(new Error("not_found")), values };
+  if (!(PLUGIN_STATUS as readonly string[]).includes(p.status) || !(PLUGIN_CATEGORIES as readonly string[]).includes(p.category)) return { error: errText(new Error("invalid_category")), values };
+  try {
+    const app = await updateApp(appId, p);
+    await audit(s, "app.updated", app.id, { name: app.name, status: app.status });
+  } catch (e) {
+    return { error: errText(e), values };
+  }
+  revalidatePath("/", "layout");
+  redirect(withFlash(`${PORTAL}/plugins`, "ok", "plugin_updated"));
+}
+
+export async function deletePluginAction(fd: FormData) {
+  const s = await requireSuperAdminPortal();
+  const appId = field(fd, "appId");
+  if (!/^[a-z][a-z0-9-]{1,39}$/.test(appId)) fail(fd, `${PORTAL}/plugins`, "invalid");
+  try {
+    await deleteConfigApp(appId);
+  } catch (e) {
+    fail(fd, `${PORTAL}/plugins`, e instanceof Error && ["in_use", "not_deletable", "unknown_app"].includes(e.message) ? e.message : "failed");
+  }
+  await audit(s, "app.deleted", appId, {});
+  revalidatePath("/", "layout");
+  refresh();
+  done(fd, `${PORTAL}/plugins`, "plugin_deleted");
 }

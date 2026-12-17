@@ -10,6 +10,15 @@ export async function audit(session: Session, action: string, target: string, de
   await AuditLogModel.create({ at: new Date(), actorId: session.userId, actorName: session.name, action, target, detail });
 }
 
+/**
+ * What a store owner (admin or merchant) changed in their store, for the super admin's live activity.
+ * Never include product titles, customer details, codes or amounts: ids and statuses only.
+ * A logging problem must not undo or block the owner's work, so errors are only printed.
+ */
+export async function auditOwner(session: Session, action: string, storeId: string, detail: Record<string, unknown> = {}) {
+  try { await audit(session, `owner.${action}`, storeId, { ...detail, role: session.role }); } catch (e) { console.error("[audit]", e); }
+}
+
 export async function recentAudit(limit = 20) {
   await connectDb();
   const rows = await AuditLogModel.find().sort({ at: -1 }).limit(limit).lean();

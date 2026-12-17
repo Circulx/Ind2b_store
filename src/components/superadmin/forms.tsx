@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { Icon } from "@/components/ui/icon";
 import {
-  createAccountAction, deleteStoreAction, updatePlanAction, editAccountAction, editStoreAction, setAccountPasswordAction, superAdminLogIn, transferStoreAction,
+  createAccountAction, createStoreForOwnerAction, deleteStoreAction, updatePlanAction, editAccountAction, editStoreAction, setAccountPasswordAction, superAdminLogIn, transferStoreAction,
   type PortalLoginState, type PortalState,
 } from "@/actions/superadmin-portal";
 
@@ -71,7 +71,7 @@ export function CreateAccountForm() {
         <Field label="Account type" htmlFor="ca-role">
           <Select key={v.role ?? "merchant"} id="ca-role" name="role" defaultValue={v.role ?? "merchant"}>
             <option value="merchant">Merchant (store owner)</option>
-            <option value="admin">Admin (IND2B staff)</option>
+            <option value="admin">Admin (creates and manages own stores)</option>
             <option value="superadmin">Super admin (complete control)</option>
           </Select>
         </Field>
@@ -155,6 +155,41 @@ export function EditStoreForm({ storeId, values }: { storeId: string; values: { 
   );
 }
 
+export function CreateStoreForm({ owners, templates, plans, rootDomain, initialOwner }: {
+  owners: { id: string; label: string }[]; templates: { id: string; name: string }[]; plans: { id: string; name: string }[]; rootDomain: string; initialOwner?: string;
+}) {
+  const [state, action, pending] = useActionState<PortalState, FormData>(createStoreForOwnerAction, undefined);
+  const fe = state?.fieldErrors ?? {};
+  const v = state?.values ?? {};
+  return (
+    <Card className="max-w-3xl p-4 sm:p-5">
+      <form action={action} className="flex flex-col gap-4">
+        <Field label="Owner" htmlFor="ns-owner" error={fe.ownerId} hint="The admin or merchant who will manage this store.">
+          <Select key={`o${v.ownerId}`} id="ns-owner" name="ownerId" defaultValue={v.ownerId ?? initialOwner ?? ""} required>
+            <option value="" disabled>Choose an owner</option>
+            {owners.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </Select>
+        </Field>
+        <div className="grid-cols-1 grid gap-4 sm:grid-cols-2">
+          <Field label="Store name" htmlFor="ns-name" error={fe.name}><Input id="ns-name" name="name" defaultValue={v.name} required maxLength={60} /></Field>
+          <Field label="Store address" htmlFor="ns-slug" error={fe.slug} hint={`Opens at <address>.${rootDomain}`}><Input id="ns-slug" name="slug" defaultValue={v.slug} required mono maxLength={30} autoCapitalize="none" /></Field>
+          <Field label="Category" htmlFor="ns-cat" error={fe.category}>
+            <Select key={`c${v.category}`} id="ns-cat" name="category" defaultValue={v.category ?? "fashion"}>{CATEGORIES.map((c) => <option key={c} value={c}>{c === "b2b" ? "B2B / wholesale" : c[0]!.toUpperCase() + c.slice(1)}</option>)}</Select>
+          </Field>
+          <Field label="Template" htmlFor="ns-tpl" error={fe.templateId}>
+            <Select key={`t${v.templateId}`} id="ns-tpl" name="templateId" defaultValue={v.templateId ?? templates[0]?.id}>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select>
+          </Field>
+          <Field label="Plan" htmlFor="ns-plan" error={fe.plan}>
+            <Select key={`p${v.plan}`} id="ns-plan" name="plan" defaultValue={v.plan ?? "starter"}>{plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+          </Field>
+        </div>
+        <Status state={state} />
+        <Button disabled={pending} icon="plus" className="self-start">{pending ? "Creating…" : "Create store"}</Button>
+      </form>
+    </Card>
+  );
+}
+
 export function TransferStoreForm({ storeId }: { storeId: string }) {
   const [state, action, pending] = useActionState<PortalState, FormData>(transferStoreAction.bind(null, storeId), undefined);
   const ref = useRef<HTMLFormElement>(null);
@@ -162,8 +197,8 @@ export function TransferStoreForm({ storeId }: { storeId: string }) {
   return (
     <Card className="p-4 sm:p-5">
       <form ref={ref} action={action} className="flex flex-col gap-3">
-        <div><h2 className="font-semibold">Transfer ownership</h2><p className="text-sm text-muted">Move this store to another merchant account (for example after a business sale).</p></div>
-        <Field label="New owner's email" htmlFor="ts-email" error={state?.fieldErrors?.email}><Input id="ts-email" name="email" type="email" required placeholder="merchant@example.in" /></Field>
+        <div><h2 className="font-semibold">Transfer ownership</h2><p className="text-sm text-muted">Move this store to another merchant or admin. Only its owner can manage it.</p></div>
+        <Field label="New owner's email" htmlFor="ts-email" error={state?.fieldErrors?.email}><Input id="ts-email" name="email" type="email" required placeholder="owner@example.in" /></Field>
         <Status state={state} />
         <Button variant="secondary" disabled={pending} className="self-start">{pending ? "Transferring…" : "Transfer store"}</Button>
       </form>

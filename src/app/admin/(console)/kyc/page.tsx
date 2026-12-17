@@ -1,13 +1,13 @@
 import { listAllStores } from "@/lib/services";
 import { Button, Card, Input, PageHeader } from "@/components/ui";
-import { requireAdmin } from "@/lib/portals/admin";
+import { requireSuperAdmin } from "@/lib/portals/admin";
 import { KYC_KINDS } from "@/lib/media/kyc";
 import { decideKyc } from "@/actions/admin";
 
 export const metadata = { title: "KYC queue" };
 
 export default async function Kyc() {
-  await requireAdmin();
+  await requireSuperAdmin();
   const queue = (await listAllStores()).filter((s) => s.kyc === "pending");
   return (
     <div className="flex flex-col gap-5">

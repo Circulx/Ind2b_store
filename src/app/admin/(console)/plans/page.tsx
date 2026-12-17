@@ -1,11 +1,11 @@
 import { listAllStores, listPlans } from "@/lib/services";
 import { Card, PageHeader, Table, Td, Th, formatINR } from "@/components/ui";
-import { requireAdmin } from "@/lib/portals/admin";
+import { requireSuperAdmin } from "@/lib/portals/admin";
 
 export const metadata = { title: "Plans & fees" };
 
 export default async function Plans() {
-  await requireAdmin();
+  await requireSuperAdmin();
   const [stores, plans] = await Promise.all([listAllStores(), listPlans()]);
   return (
     <div className="flex flex-col gap-5">

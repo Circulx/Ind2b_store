@@ -2,13 +2,15 @@ import Link from "next/link";
 import { gmvByStore, listAllStores } from "@/lib/services";
 import { Card, PageHeader, SearchInput, StatusPill, Table, Td, Th, formatINR } from "@/components/ui";
 import { requireAdmin } from "@/lib/portals/admin";
+import { StoreAdminStores } from "@/components/admin/store-admin-stores";
 
 export const metadata = { title: "Stores" };
 const STATUS = { active: "ok", setup: "warn", suspended: "bad" } as const;
 
 export default async function Stores({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  await requireAdmin();
+  const session = await requireAdmin();
   const { q = "" } = await searchParams;
+  if (session.role !== "superadmin") return <StoreAdminStores ownerId={session.userId} q={q} />;          // admins: their own stores only
   const stores = (await listAllStores()).filter((s) => !q || `${s.name} ${s.slug} ${s.settings.email}`.toLowerCase().includes(q.toLowerCase()));
   const gmv = await gmvByStore();
   return (

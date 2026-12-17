@@ -4,8 +4,8 @@
 
 | Who | Signs in at | Role | Can do |
 |---|---|---|---|
-| Super admin | `/superadmin/login` → control centre `/superadmin` (`/admin/login` also works and opens the classic admin) | `superadmin` | Everything admins can, plus **Users & staff** (create staff, change roles, disable/enable any account, sign anyone out, set passwords), **Shopper accounts** (all stores), **Audit log**, change any store's plan |
-| Admin | `/admin/login` | `admin` | Overview, stores (suspend/restore), KYC, templates, plugin review, plans (read-only) |
+| Super admin | `/superadmin/login` → control centre `/superadmin` (`/admin/login` also works and opens the classic admin) | `superadmin` | The whole platform: every store (create, assign, suspend, delete), KYC, templates, plugins, plans, **Live activity**, **Users & staff** (create staff, change roles, disable/enable any account, sign anyone out, set passwords), **Shopper accounts** (all stores), **Audit log**, change any store's plan |
+| Admin | `/admin/login` | `admin` | Create stores and manage **only the stores they own**: `/admin` shows all of them together (orders, products, customers), **Manage** opens one in `/dashboard` |
 | Merchant | `/login` | `merchant` | `/dashboard` (unchanged) |
 | Shopper | `<store>/account/login` | per-store account | Own orders, details, password; checkout is pre-filled |
 

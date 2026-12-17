@@ -60,7 +60,7 @@ export function StartWizard({ templates, initialName, initialTemplate, rootDomai
               <span className="flex flex-1 flex-col gap-1">
                 <span className="flex items-center gap-2"><b>{t.name}</b>{recommended.some((x) => x.id === t.id) && <span className="rounded-full bg-teal-50 px-2 text-[11px] font-semibold text-teal-700">Recommended</span>}</span>
                 <span className="text-xs text-muted">{t.tagline}</span>
-                <span className="mt-1 flex gap-1.5" aria-hidden="true">{[t.tokens.primary, t.tokens.accent, t.tokens.background].map((c) => <span key={c} className="size-4 rounded-full border border-line" style={{ background: c }} />)}</span>
+                <span className="mt-1 flex gap-1.5" aria-hidden="true">{([["primary", t.tokens.primary], ["accent", t.tokens.accent], ["background", t.tokens.background]] as const).map(([role, c]) => <span key={role} className="size-4 rounded-full border border-line" style={{ background: c }} />)}</span>
               </span>
             </label>
           ))}

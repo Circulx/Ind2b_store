@@ -10,6 +10,7 @@ The storefront and the merchant dashboard are unchanged.
 | Page | Encrypted |
 |---|---|
 | Dashboard → Latest orders | customer name, order total |
+| Dashboard → What is happening, Live activity | shopper names, product titles, order totals, subscriber emails, quoted products |
 | Orders | customer name and email, order total |
 | Order detail | item names and variants, unit prices, quantities, line amounts, subtotal, shipping, discount and its code, tax, total; customer name, email, phone, shipping address |
 | Products | product title (and its storefront link), image, price, stock; title in the delete confirmation |
