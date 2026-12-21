@@ -23,6 +23,9 @@ Nothing is kept in server memory, on the server's disk, or in the browser except
 | **Store templates: tokens, sections, free/pro** (NEW) | `templates` | seeded from catalog defaults on first use | /templates, /start, dashboard online store, /admin, /superadmin |
 | **Plugin catalogue + listing status** (NEW) | `apps` | seeded from catalog defaults on first use; status set by /admin/apps, /superadmin/plugins | app store, home, dashboard, consoles |
 | Plugin review decision notes | `appreviews` | /admin/apps, /superadmin/plugins | consoles |
+| Plugin data: product reviews (with merchant reply), loyalty points | `reviews`, `loyalties` | storefront review form, checkout, dashboard Reviews | product pages, dashboard, plugin home Overview |
+| **Plugin background jobs** (NEW; cart reminders, review requests) | `pluginjobs` (TTL 90 days) | plugin events (checkout, order status, reviews) | runner: in-process every minute + /api/cron/plugin-jobs; plugin home Activity |
+| **Plugin activity log** (NEW; reminders sent, carts recovered, requests sent) | `pluginactivities` (TTL 180 days) | job runner, recover links, reviews | plugin home Overview + Activity, Abandoned carts |
 | Newsletter, quote requests | `subscribers`, `quoterequests` | storefront | dashboard |
 | Audit log | `auditlogs` | every staff action and sign-in | /admin/audit, /superadmin/audit |
 | **Super admin "Reveal merchant data" permissions** (NEW) | `privacyreveals` (TTL, 15 min) | /superadmin store or order page → Reveal | every super admin page that shows merchant data |

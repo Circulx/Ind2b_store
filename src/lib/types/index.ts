@@ -153,6 +153,7 @@ export type OrderShipping = { courier: string; trackingId: string; trackingUrl?:
 export type Review = {
   id: string; storeId: string; productId: string; rating: number; title: string; body: string; name: string;
   verified: boolean; status: "pending" | "approved" | "rejected"; createdAt: string;
+  reply?: string; repliedAt?: string;
 };
 
 /* ------------------------------------------------------------------ Platform */

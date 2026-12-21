@@ -16,8 +16,8 @@ export const Stars = ({ value, size = 16 }: { value: number; size?: number }) =>
 );
 
 /** Product Reviews plugin on the product page: summary, approved reviews and the review form. */
-export function ReviewsBlock({ base, productId, data, notice, verifiedOnly }: {
-  base: string; productId: string; data: { reviews: Review[]; average: number; count: number }; notice?: string; verifiedOnly: boolean;
+export function ReviewsBlock({ base, productId, data, notice, verifiedOnly, storeName }: {
+  base: string; productId: string; data: { reviews: Review[]; average: number; count: number }; notice?: string; verifiedOnly: boolean; storeName: string;
 }) {
   const msg = notice ? MESSAGES[notice] : undefined;
   const input = "h-11 w-full rounded-control border border-control px-3 focus:border-[var(--store-primary)] focus:outline-none";
@@ -36,6 +36,12 @@ export function ReviewsBlock({ base, productId, data, notice, verifiedOnly }: {
               <div className="flex flex-wrap items-center gap-2"><Stars value={r.rating} /><b>{r.title}</b></div>
               {r.body && <p className="whitespace-pre-line leading-relaxed">{r.body}</p>}
               <div className="text-xs text-muted">{r.name}{r.verified && <> · <span className="text-ok">Verified buyer</span></>} · {new Date(r.createdAt).toLocaleDateString("en-IN", { dateStyle: "medium" })}</div>
+              {r.reply && (
+                <div className="mt-2 rounded-control border-l-2 border-[var(--store-primary)] bg-black/[0.03] px-3 py-2">
+                  <div className="text-xs font-semibold">Reply from {storeName}</div>
+                  <p className="whitespace-pre-line leading-relaxed">{r.reply}</p>
+                </div>
+              )}
             </article>
           ))}
         </div>

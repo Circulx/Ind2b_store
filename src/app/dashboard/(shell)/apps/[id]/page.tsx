@@ -1,70 +1,67 @@
 import { notFound } from "next/navigation";
-import { getApp, listProducts } from "@/lib/services";
-import { Banner, ButtonLink, Card, PageHeader, StatusPill } from "@/components/ui";
+import { after } from "next/server";
+import { getApp } from "@/lib/services";
+import { Banner, ButtonLink, Card, PageHeader, StatusPill, Tabs } from "@/components/ui";
 import { requireStore, storeUrl } from "@/lib/portals/merchant";
 import { PluginSettingsForm } from "@/components/dashboard/plugin-settings-form";
+import { PluginActivityTab, PluginOverview } from "@/components/dashboard/plugin-home";
 import { savePluginSettingsAction } from "@/actions/dashboard";
 import { PLUGIN_TYPES, resolveSettings, schemaFor } from "@/lib/plugins/registry";
-import { auditProducts } from "@/lib/plugins/seo-audit";
+import { manifestOf } from "@/lib/plugins/manifest";
+import { AUTOMATIONS } from "@/lib/plugins/automations";
+import { runDueJobs } from "@/lib/plugins/runtime";
 
-export const metadata = { title: "Plugin settings" };
+export const metadata = { title: "Plugin" };
 
-/** Where each built-in plugin's own tools live. */
-const TOOLS: Record<string, { href: string; label: string; blurb: string }> = {
-  "product-reviews": { href: "/dashboard/reviews", label: "Moderate reviews", blurb: "Approve or reject what shoppers write." },
-  "abandoned-cart": { href: "/dashboard/abandoned-carts", label: "Open abandoned carts", blurb: "See who left items behind and send a reminder." },
-};
+type Tab = "overview" | "activity" | "settings";
 
-export default async function PluginSettings({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ installed?: string }> }) {
+/** Plugin home: Overview (numbers + what runs by itself), Activity (log + schedule) and Settings. */
+export default async function PluginHome({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ installed?: string; tab?: string }> }) {
   const [{ id }, sp, { store }] = await Promise.all([params, searchParams, requireStore()]);
   const app = await getApp(id);
   if (!app) notFound();
-  const on = store.installedApps.includes(app.id);
+  const installed = store.installedApps.includes(app.id);
   const schema = schemaFor(app);
   const values = resolveSettings(app, store.pluginSettings?.[app.id]);
-  const tool = TOOLS[app.id];
-  const audit = app.id === "seo-booster" && on ? auditProducts(await listProducts(store.id, { activeOnly: true })) : null;
+  const manifest = manifestOf(app.id);
+  const automated = !!AUTOMATIONS[app.id];
   const typeInfo = app.kind === "config" && app.pluginType ? PLUGIN_TYPES[app.pluginType] : null;
+
+  const tabs: Tab[] = [...(manifest.overview ? ["overview" as const] : []), ...(automated ? ["activity" as const] : []), "settings"];
+  const tab: Tab = sp.installed ? "settings" : tabs.find((t) => t === sp.tab) ?? tabs[0]!;
+  // Opening a plugin home also runs any overdue background work, so it never waits on the ticker alone.
+  if (installed && automated) after(() => runDueJobs(10).catch((e) => console.error("[plugins] run on page view:", e)));
 
   return (
     <div className="flex flex-col gap-5">
       <PageHeader eyebrow={<a href="/dashboard/apps" className="text-teal-700">← Plugins</a>}
-        title={<span className="flex flex-wrap items-center gap-3">{app.name}{on ? <StatusPill tone="ok">Installed</StatusPill> : <StatusPill tone="neutral">Not installed</StatusPill>}</span>}
+        title={<span className="flex flex-wrap items-center gap-3">{app.name}{installed ? <StatusPill tone="ok">Installed</StatusPill> : <StatusPill tone="neutral">Not installed</StatusPill>}</span>}
         subtitle={app.summary}
-        actions={on ? <ButtonLink href={storeUrl(store)} external variant="secondary" icon="eye">View store</ButtonLink> : undefined} />
+        actions={installed ? <>
+          {manifest.pages?.map((p) => <ButtonLink key={p.href} href={p.href} variant="secondary">{p.label}</ButtonLink>)}
+          <ButtonLink href={storeUrl(store)} external variant="secondary" icon="eye">View store</ButtonLink>
+        </> : undefined} />
       {sp.installed && <Banner tone="ok" icon="check-circle">{app.name} is installed. Review the settings below, then save.</Banner>}
-      {!on && <Banner>Install this plugin from the <a href="/dashboard/apps" className="font-semibold text-teal-700">Plugins page</a> to change its settings.</Banner>}
+      {!installed && <Banner>Install this plugin from the <a href="/dashboard/apps" className="font-semibold text-teal-700">Plugins page</a> to use it.</Banner>}
       {typeInfo && <p className="text-sm text-muted">{typeInfo.summary}</p>}
 
-      {on && tool && (
-        <Card className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
-          <span><b>{tool.label}.</b> <span className="text-muted">{tool.blurb}</span></span>
-          <ButtonLink href={tool.href} variant="secondary">{tool.label}</ButtonLink>
-        </Card>
+      {installed && tabs.length > 1 && (
+        <Tabs items={tabs.map((t) => ({ label: t === "overview" ? "Overview" : t === "activity" ? "Activity" : "Settings", href: `/dashboard/apps/${app.id}?tab=${t}`, active: t === tab }))} />
       )}
 
-      {on && schema.fields.length > 0 && <PluginSettingsForm action={savePluginSettingsAction.bind(null, app.id)} fields={schema.fields} values={values} />}
-      {on && schema.fields.length === 0 && <Card className="p-5 text-sm text-muted">This plugin needs no settings. It works as soon as it is installed.</Card>}
-
-      {app.id === "loyalty-points" && on && <LoyaltyHelp values={values} />}
-      {audit && (
-        <Card className="flex flex-col gap-3 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold">Product SEO check</h2>
-            <StatusPill tone={audit.score >= 80 ? "ok" : audit.score >= 50 ? "warn" : "bad"}>{audit.score}% of products look good</StatusPill>
-          </div>
-          {audit.issues.length === 0 && <p className="text-sm text-muted">Every active product has a description, a photo with alt text and a distinct title.</p>}
-          <ul className="flex flex-col divide-y divide-line-soft text-sm">
-            {audit.issues.map((i) => (
-              <li key={i.productId} className="flex flex-col gap-1 py-3">
-                <a href={`/dashboard/products/${i.productId}`} className="font-medium text-teal-700">{i.title}</a>
-                <ul className="list-disc pl-5 text-xs text-muted">{i.problems.map((p) => <li key={p}>{p}</li>)}</ul>
-              </li>
-            ))}
-          </ul>
-          <p className="text-xs text-muted">Your sitemap is published at <span className="font-mono">{storeUrl(store)}/sitemap.xml</span> and robots rules at <span className="font-mono">/robots.txt</span>.</p>
-        </Card>
-      )}
+      {installed && tab === "overview" && <PluginOverview store={store} appId={app.id} settings={values} />}
+      {installed && tab === "activity" && <PluginActivityTab store={store} appId={app.id} />}
+      {installed && tab === "settings" && <>
+        {manifest.pages?.map((p) => (
+          <Card key={p.href} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+            <span><b>{p.label}.</b> <span className="text-muted">{p.blurb}</span></span>
+            <ButtonLink href={p.href} variant="secondary">{p.label}</ButtonLink>
+          </Card>
+        ))}
+        {schema.fields.length > 0 && <PluginSettingsForm action={savePluginSettingsAction.bind(null, app.id)} fields={schema.fields} values={values} />}
+        {schema.fields.length === 0 && <Card className="p-5 text-sm text-muted">This plugin needs no settings. It works as soon as it is installed.</Card>}
+        {app.id === "loyalty-points" && <LoyaltyHelp values={values} />}
+      </>}
     </div>
   );
 }

@@ -4,13 +4,14 @@ import { Card, PageHeader, StatusPill, Table, Td, Th, formatNumber } from "@/com
 import { CardHead, DetailList } from "@/components/superadmin/bits";
 import { mediaProvider } from "@/lib/config/env";
 import { requireSuperAdminPortal } from "@/lib/portals/superadmin";
+import { jobQueueHealth } from "@/lib/plugins/jobs";
 
 export const metadata = { title: "System health" };
 
 /** Database, configuration and runtime status. Read-only: secrets are never shown. */
 export default async function SystemHealth() {
   await requireSuperAdminPortal();
-  const [db, counts] = await Promise.all([databaseHealth(), collectionCounts()]);
+  const [db, counts, jobs] = await Promise.all([databaseHealth(), collectionCounts(), jobQueueHealth()]);
   const env = process.env;
   const set = (v?: string) => <StatusPill tone={v ? "ok" : "neutral"}>{v ? "Set" : "Not set"}</StatusPill>;
   const media = mediaProvider();
@@ -46,6 +47,17 @@ export default async function SystemHealth() {
             ["Session secret", set(env.SESSION_SECRET)],
             ["Super admin bootstrap", set(env.SUPERADMIN_EMAIL)],
             ["Demo data", <span key="dd" className="font-mono">{env.SEED_DEMO_DATA ?? (env.NODE_ENV === "production" ? "false" : "true")}</span>],
+          ]} />
+        </Card>
+        <Card className="p-4 sm:p-5">
+          <h2 className="mb-3 font-semibold">Plugin background jobs</h2>
+          <DetailList rows={[
+            ["Runner", <span key="r" className="font-mono">{env.PLUGIN_JOBS_TICKER === "off" ? "external cron only" : "every minute (in-process)"}</span>],
+            ["Cron secret", set(env.CRON_SECRET)],
+            ["Waiting", formatNumber(jobs.queued)],
+            ["Overdue by 5+ min", <StatusPill key="o" tone={jobs.overdue ? "warn" : "ok"}>{formatNumber(jobs.overdue)}</StatusPill>],
+            ["Finished, last 24 h", formatNumber(jobs.done24h)],
+            ["Failed, last 24 h", <StatusPill key="f" tone={jobs.failed24h ? "bad" : "ok"}>{formatNumber(jobs.failed24h)}</StatusPill>],
           ]} />
         </Card>
         <Card>
