@@ -630,7 +630,7 @@ const sectionSchema = z.object({
     "rich-text", "testimonials", "newsletter", "footer",
     "slideshow", "promo-cards", "trust-badges", "countdown", "faq", "logo-cloud",
     "multi-column", "video", "contact-form", "map", "cta-banner", "stats", "gallery",
-    "shipping-banner", "spacer",
+    "shipping-banner", "spacer", "page-text",
     "rfq-form", "reviews", "whatsapp-button",
   ]),
   hidden: z.boolean().optional(),

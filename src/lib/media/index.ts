@@ -62,7 +62,18 @@ async function inUse(storeId: string, mediaId: string) {
   const s = await StoreModel.findById(storeId, { logo: 1, theme: 1, draftTheme: 1 }).lean();
   if (!s) return false;
   if (s.logo?.id === mediaId) return true;
-  return JSON.stringify([s.theme, s.draftTheme]).includes(`"${mediaId}"`);
+  const theme = JSON.stringify([s.theme, s.draftTheme]);
+  if (theme.includes(mediaId)) return true;
+  // Images inside list settings (slides, logos, gallery) are stored by URL.
+  const m = await MediaModel.findOne({ _id: mediaId, storeId }, { url: 1 }).lean();
+  return !!m?.url && theme.includes(m.url);
+}
+
+/** Media ids of this store's images with the given URLs. */
+export async function mediaIdsForUrls(storeId: string, urls: string[]) {
+  if (!urls.length) return [];
+  await connectDb();
+  return (await MediaModel.find({ storeId, url: { $in: urls.slice(0, 200) } }, { _id: 1 }).lean()).map((m) => m._id);
 }
 
 /** Deletes images that nothing uses any more (called after a product, logo or theme change). */

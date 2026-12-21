@@ -20,8 +20,14 @@ const APP_HOSTS = new Set([
 const RESERVED = new Set(["www", "api", "admin", "dashboard", "app", "auth", "cdn", "img", "mail", "static"]);
 const IMG_HOSTS = process.env.CLOUDINARY_CLOUD_NAME || process.env.CLOUDINARY_URL ? " https://res.cloudinary.com" : "";
 
-/** `open`: storefront pages let plugin embeds (analytics, ad pixels) send data to their own https servers. Scripts still need the nonce. */
-function csp(nonce: string, https: boolean, open = false) {
+/** Video and map sections embed these players (storefront and the editor preview only). */
+const FRAME_HOSTS = "https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.google.com https://maps.google.com";
+
+/**
+ * `open`: storefront pages let plugin embeds (analytics, ad pixels) send data to their own https servers. Scripts still need the nonce.
+ * `frames`: allow the video / map players above in iframes.
+ */
+function csp(nonce: string, https: boolean, open = false, frames = open) {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isProd ? "" : " 'unsafe-eval'"}`,
@@ -29,7 +35,7 @@ function csp(nonce: string, https: boolean, open = false) {
     `img-src 'self' data: blob:${IMG_HOSTS}${open ? " https:" : ""}`,
     "font-src 'self' data:",
     `connect-src 'self'${open ? " https:" : ""}${isProd ? "" : " ws: wss:"}`,
-    "frame-src 'none'",
+    `frame-src ${frames ? FRAME_HOSTS : "'none'"}`,
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'self'",
@@ -55,7 +61,8 @@ export async function proxy(req: NextRequest) {
 
   const https = req.nextUrl.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
   const nonce = btoa(crypto.randomUUID());
-  const policy = csp(nonce, isProd && https, !APP_HOSTS.has(host) || /^\/store(\/|$)/.test(pathname));
+  const storefront = !APP_HOSTS.has(host) || /^\/store(\/|$)/.test(pathname);
+  const policy = csp(nonce, isProd && https, storefront, storefront || /^\/(dashboard\/editor|superadmin\/templates)(\/|$)/.test(pathname));
   // Never trust these from the browser; only this proxy sets them.
   const headers = new Headers(req.headers);
   headers.delete("x-ind2b-base");

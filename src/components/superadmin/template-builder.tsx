@@ -6,7 +6,9 @@ import type { Section, SectionType, StoreCategory, ThemeTokens } from "@/lib/typ
 import {
   SECTION_DEFAULTS, SECTION_LABELS, SECTION_REQUIRES_APP, SectionView, themeStyle, type SectionContext,
 } from "@/components/sections";
-import { CARD_STYLE_OPTIONS, FONT_OPTIONS, SECTION_BUILDER_FIELDS, TOKEN_COLOUR_FIELDS } from "@/components/sections/builder-fields";
+import { CARD_STYLE_OPTIONS, FONT_OPTIONS, TOKEN_COLOUR_FIELDS } from "@/components/sections/builder-fields";
+import { SectionSettings, type LinkOption } from "@/components/sections/section-settings";
+import { MAIN_SECTION_TYPES } from "@/lib/theme-content";
 import { Button, Icon, cn, type IconName } from "@/components/ui";
 import { createTemplateAction, updateTemplateAction, type TemplateSaveState } from "@/actions/superadmin-portal";
 import type { TemplateDraft } from "./template-draft";
@@ -19,10 +21,14 @@ const CATEGORIES: { id: StoreCategory; label: string }[] = [
   { id: "beauty", label: "Beauty" }, { id: "home", label: "Home" }, { id: "food", label: "Food" },
   { id: "b2b", label: "B2B" }, { id: "other", label: "Other" },
 ];
-const FIELDS = SECTION_BUILDER_FIELDS;
 const TOKEN_COLOURS = TOKEN_COLOUR_FIELDS;
+const TEMPLATE_LINKS: LinkOption[] = [
+  { label: "Home", value: "/", group: "Store" }, { label: "All products", value: "/collections/all", group: "Store" },
+  { label: "Cart", value: "/cart", group: "Store" }, { label: "Your account", value: "/account", group: "Store" },
+  ...["contact", "about", "faq", "shipping", "returns", "privacy", "terms"].map((h) => ({ label: `/pages/${h}`, value: `/pages/${h}`, group: "Pages" })),
+];
 
-const CORE_SECTIONS = (Object.keys(SECTION_LABELS) as SectionType[]).filter((t) => !SECTION_REQUIRES_APP[t]);
+const CORE_SECTIONS = (Object.keys(SECTION_LABELS) as SectionType[]).filter((t) => !SECTION_REQUIRES_APP[t] && !MAIN_SECTION_TYPES.includes(t));
 const PLUGIN_SECTIONS = (Object.keys(SECTION_LABELS) as SectionType[]).filter((t) => !!SECTION_REQUIRES_APP[t]);
 const newId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -62,7 +68,7 @@ export function TemplateBuilder({ mode, templateId, initial, ctx }: {
     return { ...d, sections: next };
   });
   const patchSection = (id: string, patch: Partial<Section>) => commit((d) => ({ ...d, sections: d.sections.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
-  const setSetting = (id: string, key: string, value: string | number) => commit((d) => ({
+  const setSetting = (id: string, key: string, value: string | number | boolean) => commit((d) => ({
     ...d, sections: d.sections.map((s) => (s.id === id ? { ...s, settings: { ...s.settings, [key]: value } } : s)),
   }));
   const remove = (id: string) => { commit((d) => ({ ...d, sections: d.sections.filter((s) => s.id !== id) })); setSelected(null); };
@@ -261,27 +267,13 @@ export function TemplateBuilder({ mode, templateId, initial, ctx }: {
               {(current.type === "hero" || current.type === "image-with-text") && !("imageUrl" in current.settings) && (
                 <button type="button" className="text-left text-xs font-semibold text-teal-700" onClick={() => setSetting(current.id, "imageUrl", "")}>Add optional image URL field</button>
               )}
-              {Object.entries(current.settings).filter(([key]) => key !== "imageId").map(([key, value]) => {
-                const f = FIELDS[key] ?? { label: key, kind: "text" as const };
-                const id = `f-${current.id}-${key}`;
-                return (
-                  <div key={key} className="flex flex-col gap-1.5">
-                    <label htmlFor={id} className="text-[13px] font-medium text-ink-2">{f.label}</label>
-                    {f.kind === "textarea" ? (
-                      <textarea id={id} value={String(value)} rows={4} onChange={(e) => setSetting(current.id, key, e.target.value)} className="rounded-control border border-control px-3 py-2 text-sm" />
-                    ) : f.kind === "select" ? (
-                      <select id={id} value={String(value)} onChange={(e) => setSetting(current.id, key, e.target.value)} className="h-10 rounded-control border border-control bg-surface px-2 text-sm">
-                        {f.options!.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                      </select>
-                    ) : (
-                      <input id={id} type={f.kind === "number" ? "number" : "text"} min={f.kind === "number" ? 1 : undefined} max={f.kind === "number" ? 24 : undefined}
-                        value={String(value)} onChange={(e) => setSetting(current.id, key, f.kind === "number" ? Math.max(1, Math.min(24, Number(e.target.value) || 1)) : e.target.value)}
-                        className="h-10 rounded-control border border-control px-3 text-sm" />
-                    )}
-                    {f.hint && <span className="text-xs text-muted">{f.hint}</span>}
-                  </div>
-                );
-              })}
+              {"imageUrl" in current.settings && (
+                <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink-2">Image URL (optional)
+                  <input value={String(current.settings.imageUrl)} onChange={(e) => setSetting(current.id, "imageUrl", e.target.value)} className="h-10 rounded-control border border-control px-3 text-sm font-normal" />
+                </label>
+              )}
+              <SectionSettings section={current} links={TEMPLATE_LINKS} collections={ctx.collections} onSetting={(k, v) => setSetting(current.id, k, v)} />
+              
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!current.hidden} onChange={(e) => patchSection(current.id, { hidden: e.target.checked })} /> Hide this section</label>
             </div>
           ) : (
