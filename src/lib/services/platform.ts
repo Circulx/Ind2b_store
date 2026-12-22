@@ -5,7 +5,7 @@ import { listAllApps } from "./catalog";
 import { connectDb } from "../db/connect";
 import {
   AppModel, AuditLogModel, CartModel, CounterModel, CustomerModel, DiscountModel, MediaModel, OrderModel, ProductModel, QuoteRequestModel, SessionModel,
-  PlanModel, StoreModel, SubscriberModel, TemplateModel, UserModel,
+  PlanModel, PluginActivityModel, PluginJobModel, ReviewModel, StoreModel, SubscriberModel, TemplateModel, UserModel,
 } from "../db/models";
 import { removeImage } from "../media/storage";
 import type { Order, OrderStatus, PaymentStatus, Product, Store, StoreCategory } from "../types";
@@ -376,7 +376,7 @@ export async function revokeAnySession(sid: string) {
 /* ================================================================ system */
 export async function collectionCounts() {
   await connectDb();
-  const models = [UserModel, StoreModel, ProductModel, OrderModel, DiscountModel, CustomerModel, CartModel, PlanModel, TemplateModel, AppModel, SessionModel, AuditLogModel, MediaModel, SubscriberModel, QuoteRequestModel] as const;
+  const models = [UserModel, StoreModel, ProductModel, OrderModel, DiscountModel, CustomerModel, CartModel, PlanModel, TemplateModel, AppModel, SessionModel, AuditLogModel, MediaModel, SubscriberModel, QuoteRequestModel, ReviewModel, PluginJobModel, PluginActivityModel] as const;
   return Promise.all(models.map(async (M) => [M.collection.collectionName, await (M as unknown as mongoose.Model<unknown>).countDocuments({})] as [string, number]));
 }
 

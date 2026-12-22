@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { cache } from "react";
 import { connectDb } from "../db/connect";
-import { CartModel, CustomerModel, LoyaltyModel, OrderModel, ProductModel, ReviewModel, type ReviewDoc } from "../db/models";
+import { CartModel, CustomerModel, LoyaltyModel, OrderModel, ProductModel, ReviewModel, type LoyaltyDoc, type ReviewDoc } from "../db/models";
 import { resolveSettings, num, on, str } from "../plugins/registry";
 import { listAllApps } from "./catalog";
 import type { AppDef, Order, OrderAddon, OrderShipping, PluginSettings, Review, Store } from "../types";
@@ -40,6 +40,7 @@ const iso = (d: Date) => d.toISOString();
 const toReview = (r: ReviewDoc): Review => ({
   id: r._id, storeId: r.storeId, productId: r.productId, rating: r.rating, title: r.title, body: r.body, name: r.name,
   verified: r.verified, status: r.status, createdAt: iso(r.createdAt),
+  ...(r.reply ? { reply: r.reply, ...(r.repliedAt ? { repliedAt: iso(r.repliedAt) } : {}) } : {}),
 });
 
 export async function submitReview(store: Pick<Store, "id">, settings: PluginSettings, input: { productId: string; rating: number; title: string; body: string; name: string; email: string }) {
@@ -51,11 +52,33 @@ export async function submitReview(store: Pick<Store, "id">, settings: PluginSet
   }));
   if (on(settings, "verifiedOnly") && !verified) throw new Error("not_verified");
   if (email && (await ReviewModel.exists({ storeId: store.id, productId: input.productId, email }))) throw new Error("duplicate");
+  const id = newId("rv");
   await ReviewModel.create({
-    _id: newId("rv"), storeId: store.id, productId: input.productId, rating: input.rating, title: input.title, body: input.body,
+    _id: id, storeId: store.id, productId: input.productId, rating: input.rating, title: input.title, body: input.body,
     name: input.name, email, verified, status: on(settings, "autoApprove") ? "approved" : "pending", createdAt: new Date(),
   });
-  return { published: on(settings, "autoApprove") };
+  return { id, email, verified, published: on(settings, "autoApprove") };
+}
+
+/** The merchant's public answer to a review; an empty text removes it. */
+export async function setReviewReply(storeId: string, id: string, reply: string) {
+  await connectDb();
+  const res = await ReviewModel.updateOne({ _id: id, storeId }, reply ? { $set: { reply, repliedAt: new Date() } } : { $unset: { reply: 1, repliedAt: 1 } });
+  if (res.matchedCount === 0) throw new Error("not_found");
+}
+
+/** Rating summary of the whole store: approved reviews only, with how many reviews have each star count. */
+export async function reviewStats(storeId: string) {
+  await connectDb();
+  const [byStars, pending, replied] = await Promise.all([
+    ReviewModel.aggregate<{ _id: number; n: number }>([{ $match: { storeId, status: "approved" } }, { $group: { _id: "$rating", n: { $sum: 1 } } }]),
+    ReviewModel.countDocuments({ storeId, status: "pending" }),
+    ReviewModel.countDocuments({ storeId, status: "approved", reply: { $exists: true } }),
+  ]);
+  const stars = [1, 2, 3, 4, 5].map((s) => byStars.find((b) => b._id === s)?.n ?? 0);
+  const count = stars.reduce((a, b) => a + b, 0);
+  const average = count ? Math.round((stars.reduce((a, n, i) => a + n * (i + 1), 0) / count) * 10) / 10 : 0;
+  return { stars, count, average, pending, replied };
 }
 
 export async function productReviews(storeId: string, productId: string, limit = 30): Promise<{ reviews: Review[]; average: number; count: number }> {
@@ -119,6 +142,17 @@ export async function recordLoyalty(storeId: string, customerId: string, orderId
     ...(earned > 0 ? [{ _id: newId("lp"), storeId, customerId, points: earned, kind: "earn" as const, orderId, createdAt: now }] : []),
   ];
   if (rows.length) await LoyaltyModel.insertMany(rows);
+}
+
+/** Loyalty Points overview: members with points, points given and used, and what the open points are worth. */
+export async function loyaltyStats(storeId: string) {
+  await connectDb();
+  const [byKind, balances] = await Promise.all([
+    LoyaltyModel.aggregate<{ _id: LoyaltyDoc["kind"]; points: number }>([{ $match: { storeId } }, { $group: { _id: "$kind", points: { $sum: "$points" } } }]),
+    LoyaltyModel.aggregate<{ _id: string; total: number }>([{ $match: { storeId } }, { $group: { _id: "$customerId", total: { $sum: "$points" } } }, { $match: { total: { $gt: 0 } } }]),
+  ]);
+  const kind = (k: LoyaltyDoc["kind"]) => Math.round(byKind.find((b) => b._id === k)?.points ?? 0);
+  return { members: balances.length, earned: kind("earn"), redeemed: -kind("redeem"), outstanding: Math.round(balances.reduce((a, b) => a + b.total, 0)) };
 }
 
 /** A cancelled or returned order gives redeemed points back and removes the points it earned (once). */

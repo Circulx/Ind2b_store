@@ -71,7 +71,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
           </div>
         )}
       </div>
-      {reviews && reviewsPlugin && <ReviewsBlock base={base} productId={product.id} data={reviews} notice={review} verifiedOnly={on(reviewsPlugin.settings, "verifiedOnly")} />}
+      {reviews && reviewsPlugin && <ReviewsBlock base={base} productId={product.id} data={reviews} notice={review} verifiedOnly={on(reviewsPlugin.settings, "verifiedOnly")} storeName={store.name} />}
     </div>
   );
 }

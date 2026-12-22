@@ -397,6 +397,8 @@ export const PrivacyRevealModel = (mongoose.models.PrivacyReveal as Model<Privac
 export type ReviewDoc = {
   _id: string; storeId: string; productId: string; rating: number; title: string; body: string; name: string; email: string;
   verified: boolean; status: "pending" | "approved" | "rejected"; createdAt: Date;
+  /** The merchant's public answer, shown under the review on the storefront. */
+  reply?: string; repliedAt?: Date;
 };
 const ReviewSchema = new Schema<ReviewDoc>({
   _id: { type: String, required: true },
@@ -409,8 +411,11 @@ const ReviewSchema = new Schema<ReviewDoc>({
   email: { type: String, default: "" },
   verified: { type: Boolean, default: false },
   status: { type: String, enum: ["pending", "approved", "rejected"], default: "pending" },
+  reply: String,
+  repliedAt: Date,
   createdAt: { type: Date, default: () => new Date() },
 }, opts);
+ReviewSchema.index({ storeId: 1, productId: 1, email: 1 });
 ReviewSchema.index({ storeId: 1, productId: 1, status: 1, createdAt: -1 });
 ReviewSchema.index({ storeId: 1, status: 1, createdAt: -1 });
 export const ReviewModel = (mongoose.models.Review as Model<ReviewDoc> | undefined) ?? mongoose.model<ReviewDoc>("Review", ReviewSchema);
@@ -428,3 +433,62 @@ const LoyaltySchema = new Schema<LoyaltyDoc>({
 }, opts);
 LoyaltySchema.index({ storeId: 1, customerId: 1, createdAt: -1 });
 export const LoyaltyModel = (mongoose.models.Loyalty as Model<LoyaltyDoc> | undefined) ?? mongoose.model<LoyaltyDoc>("Loyalty", LoyaltySchema);
+
+/* ---------------------------------------------------------------- plugin runtime */
+/**
+ * Background work a plugin asked for (send a cart reminder at 18:30, ask for a review in 3 days).
+ * `_id` is a dedupe key such as "ac:<cartId>:1", so the same job is never queued twice. The runner
+ * (src/lib/plugins/runtime.ts) claims due jobs atomically, so two servers never run the same job.
+ * Finished jobs are removed by MongoDB 90 days after they were created (TTL on purgeAt).
+ */
+export type PluginJobStatus = "queued" | "running" | "done" | "skipped" | "failed" | "cancelled";
+export type PluginJobDoc = {
+  _id: string; storeId: string; appId: string; kind: string; runAt: Date; status: PluginJobStatus;
+  attempts: number; payload: Record<string, unknown>; note?: string; lockedUntil?: Date | null;
+  createdAt: Date; updatedAt: Date; purgeAt: Date;
+};
+const PluginJobSchema = new Schema<PluginJobDoc>({
+  _id: { type: String, required: true },
+  storeId: { type: String, required: true },
+  appId: { type: String, required: true },
+  kind: { type: String, required: true },
+  runAt: { type: Date, required: true },
+  status: { type: String, enum: ["queued", "running", "done", "skipped", "failed", "cancelled"], default: "queued" },
+  attempts: { type: Number, default: 0 },
+  payload: { type: Schema.Types.Mixed, default: {} },
+  note: String,
+  lockedUntil: { type: Date, default: null },
+  createdAt: { type: Date, default: () => new Date() },
+  updatedAt: { type: Date, default: () => new Date() },
+  purgeAt: { type: Date, required: true },
+}, { ...opts, minimize: false });
+PluginJobSchema.index({ status: 1, runAt: 1 });
+PluginJobSchema.index({ storeId: 1, appId: 1, status: 1, runAt: 1 });
+PluginJobSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
+export const PluginJobModel = (mongoose.models.PluginJob as Model<PluginJobDoc> | undefined) ?? mongoose.model<PluginJobDoc>("PluginJob", PluginJobSchema);
+
+/**
+ * What a plugin did for the store ("Reminder 1 sent to a***@gmail.com", "Cart recovered: ₹1,240").
+ * Shown on the plugin's Activity tab and summed for its Overview. Removed 180 days after it happened.
+ * `ref` ties rows to a cart, order or review; `amountPaise` carries money for stats (recovered revenue).
+ */
+export type PluginActivityDoc = {
+  _id: string; storeId: string; appId: string; type: string; text: string;
+  ref?: string; email?: string; amountPaise?: number; createdAt: Date; purgeAt: Date;
+};
+const PluginActivitySchema = new Schema<PluginActivityDoc>({
+  _id: { type: String, required: true },
+  storeId: { type: String, required: true },
+  appId: { type: String, required: true },
+  type: { type: String, required: true },
+  text: { type: String, default: "" },
+  ref: String,
+  email: String,
+  amountPaise: Number,
+  createdAt: { type: Date, default: () => new Date() },
+  purgeAt: { type: Date, required: true },
+}, opts);
+PluginActivitySchema.index({ storeId: 1, appId: 1, createdAt: -1 });
+PluginActivitySchema.index({ storeId: 1, appId: 1, type: 1, ref: 1 });
+PluginActivitySchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
+export const PluginActivityModel = (mongoose.models.PluginActivity as Model<PluginActivityDoc> | undefined) ?? mongoose.model<PluginActivityDoc>("PluginActivity", PluginActivitySchema);
