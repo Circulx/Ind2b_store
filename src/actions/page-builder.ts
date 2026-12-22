@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { publishTheme, saveDraftTheme, type PageKind, type Section, type SectionType } from "@/lib/services";
+import { publishTheme, restoreThemeVersion, saveDraftTheme, type PageKind, type Section, type SectionType } from "@/lib/services";
 import { SECTION_REQUIRES_APP } from "@/components/sections";
 import { LONG_SETTING_KEYS } from "@/components/sections/builder-fields";
 import { normalizeTokens } from "@/lib/theme-tokens";
@@ -63,6 +63,19 @@ const MEDIA_ID = /med_[A-Za-z0-9_-]{6,20}/g;
 const MEDIA_URL = /\/media\/[\w/.-]+|https:\/\/res\.cloudinary\.com\/[\w/.,-]+/g;
 const diff = (a: string[], b: string[]) => { const keep = new Set(b); return [...new Set(a)].filter((x) => !keep.has(x)); };
 
+/** Loads an earlier published design into the draft. Shoppers keep the live design until the merchant publishes. */
+export async function restoreVersion(version: number): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { session, store } = await requireStore();
+  if (!Number.isInteger(version) || version < 1) return { ok: false, error: "Unknown version" };
+  try {
+    await restoreThemeVersion(store.id, version);
+  } catch {
+    return { ok: false, error: "That version is no longer in your history." };
+  }
+  await auditOwner(session, "design_restored", store.id, { version });
+  return { ok: true };
+}
+
 /** Saves the page-builder draft. Shoppers keep seeing the published theme until Publish. */
 export async function saveDraft(input: unknown, publish = false): Promise<SaveResult> {
   const { session, store } = await requireStore();
@@ -105,15 +118,17 @@ export async function saveDraft(input: unknown, publish = false): Promise<SaveRe
   const next = { sections, tokens: normalizeTokens(data.tokens), pages, customPages, brand };
   if (JSON.stringify(next).length > 600_000) return { ok: false, error: "Your store design is too large. Remove some sections or pages." };
 
-  const before = JSON.stringify([store.theme, store.draftTheme]);
+  let before = JSON.stringify([store.theme, store.draftTheme]);
   await saveDraftTheme(store.id, next);
   let published: number | undefined;
   if (publish) {
-    published = (await publishTheme(store.id)).version;
+    const res = await publishTheme(store.id, { id: session.userId, name: session.name });
+    published = res.theme.version;
+    before += res.pruned;
     await auditOwner(session, "design_published", store.id, { version: published, pages: customPages.length });
     revalidatePath("/dashboard", "layout");
   }
-  // Images no longer used by the live theme or the draft (and nowhere else) are deleted.
+  // Images no longer used by the live theme, the draft or the publish history (and nowhere else) are deleted.
   const after = JSON.stringify(publish ? [next] : [store.theme, next]);
   const droppedIds = diff(before.match(MEDIA_ID) ?? [], after.match(MEDIA_ID) ?? []);
   const droppedUrls = diff(before.match(MEDIA_URL) ?? [], after.match(MEDIA_URL) ?? []);

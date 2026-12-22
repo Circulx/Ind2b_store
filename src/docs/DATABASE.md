@@ -13,6 +13,8 @@ Nothing is kept in server memory, on the server's disk, or in the browser except
 | Email codes (sign-up, password reset; HMAC only) | `emailotps` (TTL) | sign-up / forgot-password | code verification |
 | Brute-force limits | `ratelimits` (TTL) | logins, sign-up, checkout, uploads | same |
 | Stores, settings, theme, domains, plugins | `stores` | /start, dashboard, admin, super admin | storefront, all consoles |
+| **Published designs, last 20 per store** (NEW) | `themeversions` | every Publish, super admin roll-back | editor History tab, super admin store page |
+| **One-time data updates already done** (NEW) | `metas` | server start | server start |
 | Products / orders / order numbers / discount codes | `products`, `orders`, `counters`, `discounts` | dashboard, checkout, super admin | storefront, dashboards |
 | Shopper accounts (per store) | `customers` | store register | store login, super admin |
 | **Shopping carts + applied discount code** (NEW) | `carts` (TTL 30 days) | add to cart, update cart, apply code | cart, checkout, header count; follows a signed-in shopper across devices |
@@ -43,6 +45,12 @@ announcement bar, header and footer shown on every page), optional `pages.produc
 around the core block of that page), `customPages` (About, Contact… served at `/store/<slug>/pages/<handle>`)
 and `brand.faviconUrl`. List settings such as menus, slides and footer links are stored as a JSON array of rows;
 the older `a|b;c|d` text is still read. Themes without `pages` show only the core block on those pages.
+
+A new store has `status: "setup"`: shoppers see an "Opening soon" page (with a newsletter form) until the owner
+presses Launch store on the dashboard, which sets `status: "active"` and `launchedAt`. Publishing a design no
+longer makes a store live. The owner (and super admin support) can look at an unlaunched store through a signed
+preview link that expires (`/store/<slug>/preview?t=…`). Each Publish also saves a copy in `themeversions`;
+the super admin store page shows those copies and a timeline read from `auditlogs`.
 
 ## MongoDB for development
 Use an Atlas cluster, or run MongoDB in Docker (bound to this computer only; data survives restarts in the `ind2b-mongo-data` volume):

@@ -45,8 +45,8 @@ const SettingsSchema = new Schema({
   payments: { razorpay: { type: Boolean, default: true }, cod: { type: Boolean, default: true }, upi: { type: Boolean, default: true } },
 }, { _id: false });
 
-export type StoreDoc = Omit<Store, "id" | "createdAt" | "draftTheme" | "customDomain" | "logo"> & {
-  _id: string; createdAt: Date; draftTheme: Theme | null; customDomain: Store["customDomain"] | null; logo?: ImageRef | null;
+export type StoreDoc = Omit<Store, "id" | "createdAt" | "draftTheme" | "customDomain" | "logo" | "launchedAt"> & {
+  _id: string; createdAt: Date; draftTheme: Theme | null; customDomain: Store["customDomain"] | null; logo?: ImageRef | null; launchedAt?: Date | null;
 };
 const StoreSchema = new Schema<StoreDoc>({
   _id: { type: String, required: true },
@@ -56,6 +56,7 @@ const StoreSchema = new Schema<StoreDoc>({
   category: { type: String, required: true },
   plan: { type: String, enum: ["starter", "grow", "pro"], default: "starter" },
   status: { type: String, enum: ["active", "setup", "suspended"], default: "setup" },
+  launchedAt: { type: Date, default: null },
   templateId: { type: String, required: true },
   theme: { type: Schema.Types.Mixed, required: true },          // published theme: tokens + sections
   draftTheme: { type: Schema.Types.Mixed, default: null },       // page-builder draft
@@ -154,6 +155,7 @@ const AuditLogSchema = new Schema<AuditDoc>({
 }, opts);
 AuditLogSchema.index({ at: -1 });                  // the audit pages and CSV export always read newest first
 AuditLogSchema.index({ actorId: 1, at: -1 });
+AuditLogSchema.index({ target: 1, at: -1 });       // one store's timeline
 export const AuditLogModel = (mongoose.models.AuditLog as Model<AuditDoc> | undefined) ?? mongoose.model<AuditDoc>("AuditLog", AuditLogSchema);
 
 export type SubscriberDoc = { storeId: string; email: string; createdAt: Date };
@@ -168,6 +170,16 @@ export const QuoteRequestModel = (mongoose.models.QuoteRequest as Model<QuoteReq
   _id: { type: String, required: true }, storeId: { type: String, required: true, index: true }, product: String, quantity: String, gstin: String, phone: String,
   status: { type: String, enum: ["new", "contacted", "won", "lost"], default: "new" }, createdAt: { type: Date, default: () => new Date() },
 }, opts));
+
+/** Every published design of a store (newest 20 kept), so a merchant or super admin can go back to an earlier version. */
+export type ThemeVersionDoc = { _id: string; storeId: string; version: number; theme: Theme; publishedAt: Date; byId: string; byName: string; note?: string };
+const ThemeVersionSchema = new Schema<ThemeVersionDoc>({
+  _id: { type: String, required: true }, storeId: { type: String, required: true }, version: { type: Number, required: true },
+  theme: { type: Schema.Types.Mixed, required: true }, publishedAt: { type: Date, default: () => new Date() },
+  byId: String, byName: String, note: String,
+}, { ...opts, minimize: false });
+ThemeVersionSchema.index({ storeId: 1, version: -1 }, { unique: true });
+export const ThemeVersionModel = (mongoose.models.ThemeVersion as Model<ThemeVersionDoc> | undefined) ?? mongoose.model<ThemeVersionDoc>("ThemeVersion", ThemeVersionSchema);
 
 /** Marks one-time jobs such as the demo seed. */
 type MetaDoc = { _id: string; at: Date };

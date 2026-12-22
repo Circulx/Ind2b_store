@@ -12,7 +12,8 @@ import {
 } from "@/lib/theme-content";
 import { Button, Icon, cn, type IconName } from "@/components/ui";
 import { SingleImageField } from "./image-upload";
-import { saveDraft } from "@/actions/page-builder";
+import { restoreVersion, saveDraft } from "@/actions/page-builder";
+import type { ThemeVersionInfo } from "@/lib/services";
 
 export type EditorDraft = {
   sections: Section[]; tokens: ThemeTokens;
@@ -61,9 +62,9 @@ function subscribeWide(cb: () => void) {
   return () => mq.removeEventListener("change", cb);
 }
 
-export function Editor({ initial, ctx, storeName, liveUrl, publishedVersion, hasDraft, appliedTemplate, storeInfo, initialView = "home", startAdding = false }: {
-  initial: EditorDraft; ctx: SectionContext; storeName: string; liveUrl: string; publishedVersion: number; hasDraft: boolean; appliedTemplate?: string;
-  storeInfo: StoreInfo; initialView?: EditorView; startAdding?: boolean;
+export function Editor({ initial, ctx, storeName, liveUrl, previewToken, publishedVersion, versions, hasDraft, appliedTemplate, restoredVersion, storeInfo, initialView = "home", startAdding = false }: {
+  initial: EditorDraft; ctx: SectionContext; storeName: string; liveUrl: string; previewToken?: string; publishedVersion: number; versions: ThemeVersionInfo[];
+  hasDraft: boolean; appliedTemplate?: string; restoredVersion?: number; storeInfo: StoreInfo; initialView?: EditorView; startAdding?: boolean;
 }) {
   const [history, setHistory] = useState<{ past: EditorDraft[]; present: EditorDraft; future: EditorDraft[] }>({ past: [], present: initial, future: [] });
   const draft = history.present;
@@ -75,12 +76,14 @@ export function Editor({ initial, ctx, storeName, liveUrl, publishedVersion, has
   const wide = useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE_QUERY).matches, () => true);
   const [editing, setEditing] = useState(false);
   const pick = (id: string) => { setSelected(id); setEditing(true); };
-  const [panel, setPanel] = useState<"sections" | "theme">("sections");
+  const [panel, setPanel] = useState<"sections" | "theme" | "history">("sections");
   const [device, setDevice] = useState<Device>("desktop");
   const [dirty, setDirty] = useState(false);
+  const leaving = useRef(false);
   const [status, setStatus] = useState<{ tone: "ok" | "bad" | "muted"; text: string }>(
     appliedTemplate ? { tone: "ok", text: `Template “${appliedTemplate}” loaded as a draft. Publish to make it live.` }
-      : hasDraft ? { tone: "muted", text: "You have unpublished changes." } : { tone: "muted", text: `Live version ${publishedVersion}` });
+      : restoredVersion ? { tone: "ok", text: `Version ${restoredVersion} loaded into the editor. Publish to make it live again.` }
+        : hasDraft ? { tone: "muted", text: "You have unpublished changes." } : { tone: "muted", text: `Live version ${publishedVersion}` });
   const [pending, start] = useTransition();
 
   const commit = useCallback((fn: (d: EditorDraft) => EditorDraft) => {
@@ -91,7 +94,7 @@ export function Editor({ initial, ctx, storeName, liveUrl, publishedVersion, has
   const redo = () => setHistory((h) => (h.future.length ? { past: [...h.past, h.present], present: h.future[0]!, future: h.future.slice(1) } : h));
 
   useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
+    const warn = (e: BeforeUnloadEvent) => { if (dirty && !leaving.current) e.preventDefault(); };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
@@ -248,11 +251,27 @@ export function Editor({ initial, ctx, storeName, liveUrl, publishedVersion, has
     </div>
   ) : null;
 
-  const liveLink = view === "home" || view === "chrome" ? liveUrl
-    : view === "collection" ? `${liveUrl}/collections/all`
-      : view === "cart" ? `${liveUrl}/cart`
-        : view === "product" ? (ctx.products[0] ? `${liveUrl}/products/${ctx.products[0].handle}` : liveUrl)
-          : page ? `${liveUrl}/pages/${page.handle}` : liveUrl;
+  const livePath = view === "home" || view === "chrome" ? "/"
+    : view === "collection" ? "/collections/all"
+      : view === "cart" ? "/cart"
+        : view === "product" ? (ctx.products[0] ? `/products/${ctx.products[0].handle}` : "/")
+          : page ? `/pages/${page.handle}` : "/";
+  // Before launch the store is only visible through the owner's signed preview link.
+  const liveLink = previewToken
+    ? `${liveUrl}/preview?t=${previewToken}${livePath === "/" ? "" : `&to=${encodeURIComponent(livePath)}`}`
+    : livePath === "/" ? liveUrl : `${liveUrl}${livePath}`;
+
+  const loadVersion = (v: number) => {
+    if (!window.confirm(dirty
+      ? `Load version ${v} into the editor? Your unsaved changes will be lost.`
+      : `Load version ${v} into the editor? It replaces your current draft. Your live store does not change until you publish.`)) return;
+    start(async () => {
+      const res = await restoreVersion(v);
+      if (!res.ok) { setStatus({ tone: "bad", text: res.error }); return; }
+      leaving.current = true;
+      window.location.assign(`/dashboard/editor?restored=${v}`);
+    });
+  };
 
   return (
     <div className="flex h-dvh flex-col bg-ground">
@@ -283,15 +302,17 @@ export function Editor({ initial, ctx, storeName, liveUrl, publishedVersion, has
       <div className="flex min-h-0 flex-1">
         {/* ---------------------------------------------------------------- left: sections / theme */}
         <aside className="flex w-[300px] shrink-0 flex-col border-r border-line bg-surface">
-          <div className="grid grid-cols-2 border-b border-line" role="tablist">
-            {(["sections", "theme"] as const).map((p) => (
+          <div className="grid grid-cols-3 border-b border-line" role="tablist">
+            {(["sections", "theme", "history"] as const).map((p) => (
               <button key={p} role="tab" aria-selected={panel === p} onClick={() => setPanel(p)}
-                className={cn("h-11 text-sm font-semibold capitalize", panel === p ? "border-b-2 border-teal-700 text-ink" : "text-muted")}>{p === "theme" ? "Theme settings" : "Sections"}</button>
+                className={cn("h-11 text-sm font-semibold capitalize", panel === p ? "border-b-2 border-teal-700 text-ink" : "text-muted")}>{p}</button>
             ))}
           </div>
 
           {panel === "theme" ? (
             <ThemePanel draft={draft} commit={commit} />
+          ) : panel === "history" ? (
+            <HistoryPanel versions={versions} live={publishedVersion} busy={pending} onLoad={loadVersion} />
           ) : adding ? (
             <AddPagePanel existing={draft.customPages} full={draft.customPages.length >= MAX_PAGES} onPick={addPage} onCancel={() => setAdding(false)} />
           ) : (
@@ -361,6 +382,35 @@ export function Editor({ initial, ctx, storeName, liveUrl, publishedVersion, has
           {wide && (settingsPane ?? <Empty icon="layers" text="Select a section in the list or click it in the preview to edit it." />)}
         </aside>
       </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ publish history */
+function HistoryPanel({ versions, live, busy, onLoad }: { versions: ThemeVersionInfo[]; live: number; busy: boolean; onLoad: (v: number) => void }) {
+  const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <p className="border-b border-line px-4 py-3 text-xs text-muted">Every time you publish, a copy is kept here (the last 20). Load one to edit it, then publish to make it live again.</p>
+      <ol className="flex-1 overflow-y-auto p-2" aria-label="Published versions">
+        {versions.map((v) => (
+          <li key={v.version} className="flex items-start gap-2 rounded-control px-2.5 py-2.5 hover:bg-subtle">
+            <Icon name="history" size={15} className="mt-0.5 shrink-0 text-muted" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                Version {v.version}
+                {v.version === live && <span className="rounded bg-ok-50 px-1.5 text-[10px] font-semibold text-ok">Live</span>}
+              </div>
+              <div className="text-xs text-muted">{when(v.publishedAt)}{v.byName ? ` · ${v.byName}` : ""}</div>
+              {v.note && <div className="text-xs text-muted">{v.note}</div>}
+            </div>
+            {v.version !== live && (
+              <button onClick={() => onLoad(v.version)} disabled={busy} className="shrink-0 text-[13px] font-semibold text-teal-700 disabled:opacity-40">Load</button>
+            )}
+          </li>
+        ))}
+        {versions.length === 0 && <li className="p-4 text-center text-sm text-muted">Nothing published yet. Your first publish appears here.</li>}
+      </ol>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { listAllApps } from "./catalog";
 import { connectDb } from "../db/connect";
 import {
   AppModel, AuditLogModel, CartModel, CounterModel, CustomerModel, DiscountModel, MediaModel, OrderModel, ProductModel, QuoteRequestModel, SessionModel,
-  PlanModel, PluginActivityModel, PluginJobModel, ReviewModel, StoreModel, SubscriberModel, TemplateModel, UserModel,
+  PlanModel, PluginActivityModel, PluginJobModel, ReviewModel, StoreModel, SubscriberModel, TemplateModel, ThemeVersionModel, UserModel,
 } from "../db/models";
 import { removeImage } from "../media/storage";
 import type { Order, OrderStatus, PaymentStatus, Product, Store, StoreCategory } from "../types";
@@ -167,6 +167,7 @@ export async function deleteStoreCascade(storeId: string) {
     for (const d of store.kycDocs ?? []) if (/^[a-f0-9]{24}$/.test(d.fileId)) await bucket.delete(new mongoose.Types.ObjectId(d.fileId)).catch(() => {});
   }
   await CartModel.deleteMany({ storeId: id });
+  await ThemeVersionModel.deleteMany({ storeId: id });
   await CounterModel.deleteOne({ _id: `order:${id}` });
   await StoreModel.deleteOne({ _id: id });
   return {
@@ -376,7 +377,7 @@ export async function revokeAnySession(sid: string) {
 /* ================================================================ system */
 export async function collectionCounts() {
   await connectDb();
-  const models = [UserModel, StoreModel, ProductModel, OrderModel, DiscountModel, CustomerModel, CartModel, PlanModel, TemplateModel, AppModel, SessionModel, AuditLogModel, MediaModel, SubscriberModel, QuoteRequestModel, ReviewModel, PluginJobModel, PluginActivityModel] as const;
+  const models = [UserModel, StoreModel, ProductModel, OrderModel, DiscountModel, CustomerModel, CartModel, PlanModel, TemplateModel, AppModel, SessionModel, AuditLogModel, MediaModel, SubscriberModel, QuoteRequestModel, ReviewModel, PluginJobModel, PluginActivityModel, ThemeVersionModel] as const;
   return Promise.all(models.map(async (M) => [M.collection.collectionName, await (M as unknown as mongoose.Model<unknown>).countDocuments({})] as [string, number]));
 }
 

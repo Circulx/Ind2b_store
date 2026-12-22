@@ -1,6 +1,6 @@
 import {
   Bell, Building2, ChartColumn, ChartLine, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, EyeOff, CircleCheck, Clock, Copy, Download,
-  Ellipsis, Eye, FilePlus, FileText, Files, Flag, Funnel, Gavel, Globe, GripVertical, House, Image, IndianRupee, Inbox, LayoutGrid, Layers,
+  Ellipsis, Eye, FilePlus, FileText, Files, Flag, Funnel, Gavel, Globe, GripVertical, History, House, Image, IndianRupee, Inbox, LayoutGrid, Layers, Rocket,
   Link, List, Lock, LogOut, MapPin, Megaphone, Menu, MessageCircle, MessageSquare, Minus, Monitor, Package, Palette, PanelTop, Pencil, Plus, Receipt, Redo2,
   Search, Settings, Share2, ShieldCheck, ShoppingCart, Smartphone, Star, Store, Tablet, Tag, ToggleRight, Trash2, TriangleAlert, Truck,
   Undo2, Upload, User, Users, Wallet, X, type LucideProps,
@@ -21,6 +21,7 @@ const icons = {
   tag: Tag, toggle: ToggleRight, trash: Trash2, alert: TriangleAlert, truck: Truck, undo: Undo2, upload: Upload,
   user: User, users: Users, wallet: Wallet, x: X,
   copy: Copy, "file-plus": FilePlus, files: Files, link: Link, menu: Menu, "panel-top": PanelTop, pencil: Pencil, share: Share2,
+  history: History, rocket: Rocket,
 } as const;
 
 export type IconName = keyof typeof icons;

@@ -25,6 +25,45 @@ export async function recentAudit(limit = 20) {
   return rows.map((r) => ({ id: String(r._id), at: (r.at as Date).toISOString(), actorName: String(r.actorName ?? ""), action: String(r.action ?? ""), target: redactAuditTarget(String(r.action ?? ""), String(r.target ?? "")) }));
 }
 
+const TIMELINE: Record<string, (d: Record<string, unknown>) => string> = {
+  "owner.design_published": (d) => `Published design version ${d.version ?? ""}`.trim(),
+  "owner.design_restored": (d) => `Loaded version ${d.version ?? ""} into the editor`,
+  "owner.store_launched": () => "Launched the store",
+  "owner.template_applied": () => "Loaded a new template",
+  "owner.domain_connected": () => "Connected a custom domain",
+  "owner.domain_removed": () => "Removed the custom domain",
+  "owner.plan_changed": (d) => `Changed plan from ${d.from ?? "?"} to ${d.to ?? "?"}`,
+  "store.created": () => "Store created by IND2B",
+  "store.suspend": () => "Suspended by IND2B",
+  "store.restore": () => "Restored by IND2B",
+  "store.status_changed": (d) => `Status changed from ${d.from ?? "?"} to ${d.to ?? "?"} by IND2B`,
+  "store.plan_changed": (d) => `Plan changed to ${d.to ?? d.plan ?? "?"} by IND2B`,
+  "store.domain_verify": () => "Custom domain verified by IND2B",
+  "store.domain_unverify": () => "Custom domain set back to pending by IND2B",
+  "store.domain_remove": () => "Custom domain removed by IND2B",
+  "store.theme_rollback": (d) => `Design rolled back to version ${d.version ?? ""} by IND2B`,
+  "store.theme_restore_draft": (d) => `Version ${d.version ?? ""} loaded as draft by IND2B`,
+  "store.owner_transferred": () => "Ownership transferred by IND2B",
+  "store.app_install": (d) => `Plugin ${d.appId ?? ""} installed by IND2B`,
+  "store.app_uninstall": (d) => `Plugin ${d.appId ?? ""} removed by IND2B`,
+  "owner.plugin_installed": (d) => `Installed plugin ${d.appId ?? ""}`,
+  "owner.plugin_removed": (d) => `Removed plugin ${d.appId ?? ""}`,
+  "owner.kyc_submitted": () => "Submitted KYC documents",
+  "kyc.approve": () => "KYC approved by IND2B",
+  "kyc.reject": () => "KYC rejected by IND2B",
+  "kyc.reset": () => "KYC reset by IND2B",
+};
+/** The store's key moments (launch, publishes, domain, plan, status), newest first, for the super admin store page. */
+export async function storeTimeline(storeId: string, limit = 40) {
+  await connectDb();
+  const rows = await AuditLogModel.find({ target: storeId, action: { $in: Object.keys(TIMELINE) } }).sort({ at: -1 }).limit(Math.min(limit, 200)).lean();
+  return rows.map((r) => {
+    const action = String(r.action ?? "");
+    const detail = (redactAuditDetail(action, r.detail) ?? {}) as Record<string, unknown>;
+    return { id: String(r._id), at: (r.at as Date).toISOString(), actorName: String(r.actorName ?? ""), text: TIMELINE[action]!(detail) };
+  });
+}
+
 /** Full audit log for super admins, newest first, optionally filtered by action, target or admin name.
  *  Merchant business data inside entries (product titles, customer details, discount codes, store contact
  *  details) is shown as "[encrypted]" (see lib/security/privacy.ts). */

@@ -18,9 +18,9 @@ const pageFor = (store: Store, handle: string) => findCustomPage(store.theme, ha
 
 export async function generateMetadata({ params }: { params: Promise<{ store: string; handle: string }> }): Promise<Metadata> {
   const { store: s, handle } = await params;
-  const { store } = await resolveStore(s);
+  const { store, open } = await resolveStore(s, { closedOk: true });
   const page = pageFor(store, handle);
-  if (!page) return {};
+  if (!page || !open) return {};
   return { title: page.title, ...(page.description ? { description: page.description } : {}) };
 }
 

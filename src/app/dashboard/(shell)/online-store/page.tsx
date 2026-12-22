@@ -2,7 +2,7 @@ import { listCollections, listProducts, getStoreBySlug, listTemplates } from "@/
 import type { SectionContext } from "@/components/sections";
 import { Banner, Button, ButtonLink, Card, Chip, Icon, PageHeader, StatusPill } from "@/components/ui";
 import { ThemeThumb } from "@/components/dashboard/theme-thumb";
-import { requireStore, storeUrl } from "@/lib/portals/merchant";
+import { requireStore, storeViewUrl } from "@/lib/portals/merchant";
 import { applyTemplateAction, removeDomain } from "@/actions/dashboard";
 import { DomainForm } from "@/components/dashboard/domain-form";
 
@@ -26,7 +26,7 @@ export default async function OnlineStore({ searchParams }: { searchParams: Prom
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Online store" subtitle="Your theme, templates and domain." actions={<ButtonLink href={storeUrl(store)} external variant="secondary" icon="eye">View store</ButtonLink>} />
+      <PageHeader title="Online store" subtitle="Your theme, templates and domain." actions={<ButtonLink href={storeViewUrl(store)} external variant="secondary" icon="eye">View store</ButtonLink>} />
       {error === "premium" && <Banner>Premium templates need the Pro plan. <a href="/dashboard/settings#plan" className="font-semibold text-teal-700">Upgrade</a></Banner>}
 
       <Card className="grid gap-5 p-5 md:grid-cols-[1.3fr_1fr]">
@@ -62,7 +62,7 @@ export default async function OnlineStore({ searchParams }: { searchParams: Prom
             <li key={p.view} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <Icon name={p.view.startsWith("custom:") ? "file" : p.view === "chrome" ? "panel-top" : "layers"} className="text-teal-700" />
               <div className="min-w-0 flex-1"><div className="font-medium">{p.label}</div><div className="truncate text-xs text-muted">{p.hint}</div></div>
-              {p.path && <a href={`${storeUrl(store)}${p.path === "/" ? "" : p.path}`} target="_blank" rel="noopener" className="text-sm font-semibold text-muted hover:text-ink">View</a>}
+              {p.path && <a href={storeViewUrl(store, p.path)} target="_blank" rel="noopener" className="text-sm font-semibold text-muted hover:text-ink">View</a>}
               <ButtonLink href={`/dashboard/editor?page=${encodeURIComponent(p.view)}`} size="sm" variant="secondary" icon="pencil">Edit</ButtonLink>
             </li>
           ))}

@@ -4,7 +4,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { DetailList, KYC_TONE, STORE_TONE, fmtDate } from "@/components/superadmin/bits";
 import type { Store } from "@/lib/services";
 import { ownerStoreFigures } from "@/lib/services/owner";
-import { storeHostLabel, storeUrl } from "@/lib/portals/merchant";
+import { storeHostLabel, storeViewUrl } from "@/lib/portals/merchant";
 import { openStoreAction } from "@/actions/store-switch";
 import { OpenStore } from "./open-store";
 
@@ -28,7 +28,7 @@ export async function StoreAdminStore({ store }: { store: Store }) {
         title={<span className="flex items-center gap-3">{store.name}<StatusPill tone={STORE_TONE[store.status]!}>{store.status === "active" ? "live" : store.status === "setup" ? "in setup" : store.status}</StatusPill></span>}
         subtitle={<span className="font-mono text-sm">{storeHostLabel(store)}</span>}
         actions={<>
-          <a href={storeUrl(store)} target="_blank" rel="noopener" className={buttonClass("secondary", "sm")}><Icon name="eye" size={15} />View store</a>
+          <a href={storeViewUrl(store)} target="_blank" rel="noopener" className={buttonClass("secondary", "sm")}><Icon name="eye" size={15} />View store</a>
           <OpenStore storeId={store.id} variant="primary">Manage store</OpenStore>
         </>} />
       {store.status === "suspended" && <Banner icon="alert">This store is suspended by IND2B, so shoppers cannot buy. Contact a super admin to restore it.</Banner>}
