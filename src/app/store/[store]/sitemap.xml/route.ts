@@ -5,7 +5,7 @@ import { on } from "@/lib/plugins/registry";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-/** Sitemap for the SEO Booster plugin: home, collections and active products. */
+/** Sitemap for the SEO Booster plugin: home, collections, the merchant's own pages and active products. */
 export async function GET(req: Request, { params }: { params: Promise<{ store: string }> }) {
   const { store, base } = await resolveStore((await params).store);
   const seo = await pluginSettingsOf(store, "seo-booster");
@@ -17,6 +17,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ store: s
   const urls = [
     { loc: `${root}/` },
     ...collections.map((c) => ({ loc: `${root}/collections/${c.handle}` })),
+    ...(store.theme.customPages ?? []).map((p) => ({ loc: `${root}/pages/${p.handle}` })),
     ...products.map((p) => ({ loc: `${root}/products/${p.handle}`, lastmod: p.createdAt.slice(0, 10) })),
   ];
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${esc(u.loc)}</loc>${"lastmod" in u ? `<lastmod>${u.lastmod}</lastmod>` : ""}</url>`).join("\n")}\n</urlset>\n`;

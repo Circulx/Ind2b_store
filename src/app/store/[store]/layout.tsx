@@ -13,9 +13,11 @@ export async function generateMetadata({ params }: { params: Promise<{ store: st
   const description = (seo && str(seo, "defaultDescription")) || `Shop ${store.name} online.`;
   const og = seo ? safeLink(str(seo, "ogImage")) : "";
   const handle = seo ? str(seo, "twitterHandle").replace(/[^A-Za-z0-9_@]/g, "") : "";
+  const favicon = store.theme.brand?.faviconUrl;
   return {
     title: { default: store.name, template: suffix ? `%s ${suffix}` : `%s · ${store.name}` },
     description,
+    ...(favicon ? { icons: { icon: favicon, apple: favicon } } : {}),
     ...(seo ? {
       openGraph: { siteName: store.name, type: "website", ...(og.startsWith("https://") ? { images: [og] } : {}) },
       twitter: { card: og ? "summary_large_image" : "summary", ...(handle ? { creator: handle.startsWith("@") ? handle : `@${handle}` } : {}) },

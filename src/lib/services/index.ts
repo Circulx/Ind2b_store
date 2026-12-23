@@ -161,7 +161,12 @@ export async function uninstallApp(storeId: string, appId: string) {
   if (!store) throw new Error("not_found");
   // Remove sections that only this app provides from the published theme and the draft.
   const owned = new Set((await findApp(appId))?.sections ?? []);
-  const strip = (t?: Theme) => (t ? { ...t, sections: t.sections.filter((s) => !owned.has(s.type)) } : null);
+  const keep = (list: Section[]) => list.filter((s) => !owned.has(s.type));
+  const strip = (t?: Theme) => (t ? {
+    ...t, sections: keep(t.sections),
+    ...(t.pages ? { pages: Object.fromEntries(Object.entries(t.pages).map(([k, v]) => [k, keep(v ?? [])])) } : {}),
+    ...(t.customPages ? { customPages: t.customPages.map((p) => ({ ...p, sections: keep(p.sections) })) } : {}),
+  } : null);
   await StoreModel.updateOne({ _id: storeId }, {
     $set: { installedApps: store.installedApps.filter((a) => a !== appId), theme: strip(store.theme), draftTheme: strip(store.draftTheme) },
   });
@@ -169,11 +174,14 @@ export async function uninstallApp(storeId: string, appId: string) {
 }
 
 /* ---------------- themes */
-export async function saveDraftTheme(storeId: string, sections: Section[], tokens?: Theme["tokens"]) {   // PUT /stores/{id}/theme/draft
+export async function saveDraftTheme(storeId: string, input: Pick<Theme, "sections"> & Partial<Pick<Theme, "tokens" | "pages" | "customPages" | "brand">>) {   // PUT /stores/{id}/theme/draft
   const s = await getStore(storeId);
   if (!s) throw new Error("not_found");
   const base = s.draftTheme ?? s.theme;
-  const draftTheme: Theme = { ...base, sections, tokens: tokens ?? base.tokens };
+  const draftTheme: Theme = {
+    ...base, sections: input.sections, tokens: input.tokens ?? base.tokens,
+    pages: input.pages ?? base.pages ?? {}, customPages: input.customPages ?? base.customPages ?? [], brand: input.brand ?? base.brand ?? {},
+  };
   await StoreModel.updateOne({ _id: storeId }, { $set: { draftTheme } });
   return draftTheme;
 }
@@ -188,7 +196,9 @@ export async function applyTemplate(storeId: string, templateId: string) {      
   const s = await getStore(storeId);
   if (!s) throw new Error("not_found");
   if (!(await getTemplate(templateId))) throw new Error("unknown_template");
-  const draftTheme = { ...(await themeFromTemplate(templateId)), version: s.theme.version };
+  // A template replaces the home page, header, footer and colours; the merchant's own pages and page layouts stay.
+  const { pages, customPages, brand } = s.draftTheme ?? s.theme;
+  const draftTheme: Theme = { ...(await themeFromTemplate(templateId)), version: s.theme.version, pages: pages ?? {}, customPages: customPages ?? [], brand: brand ?? {} };
   await StoreModel.updateOne({ _id: storeId }, { $set: { templateId, draftTheme } });
   return draftTheme;
 }

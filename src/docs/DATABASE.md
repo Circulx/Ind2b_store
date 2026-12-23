@@ -38,6 +38,12 @@ src/lib/db/catalog.ts now only holds the DEFAULT templates, plugins and plans. T
 `apps` and `plans` the first time they are needed (only missing entries; saved changes are never overwritten),
 and every page reads them from MongoDB. A store keeps its own copy of its theme in `stores`.
 
+A theme (`stores.theme`, and `stores.draftTheme` while unpublished) holds `sections` (home page plus the
+announcement bar, header and footer shown on every page), optional `pages.product|collection|cart` (sections
+around the core block of that page), `customPages` (About, Contact… served at `/store/<slug>/pages/<handle>`)
+and `brand.faviconUrl`. List settings such as menus, slides and footer links are stored as a JSON array of rows;
+the older `a|b;c|d` text is still read. Themes without `pages` show only the core block on those pages.
+
 ## MongoDB for development
 Use an Atlas cluster, or run MongoDB in Docker (bound to this computer only; data survives restarts in the `ind2b-mongo-data` volume):
 
