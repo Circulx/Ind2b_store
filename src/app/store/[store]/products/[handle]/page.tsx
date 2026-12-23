@@ -12,7 +12,8 @@ import { on, str } from "@/lib/plugins/registry";
 
 export async function generateMetadata({ params }: { params: Promise<{ store: string; handle: string }> }): Promise<Metadata> {
   const { store: s, handle } = await params;
-  const { store } = await resolveStore(s);
+  const { store, open } = await resolveStore(s, { closedOk: true });
+  if (!open) return {};
   const p = await getProductByHandle(store.id, handle);
   if (!p) return {};
   const base: Metadata = { title: p.title, description: p.description.slice(0, 160) };

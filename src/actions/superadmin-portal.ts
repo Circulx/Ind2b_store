@@ -8,7 +8,7 @@ import {
   adminSetPassword, createUser, isKnownApp, deleteDiscount, deleteProduct, getProduct, getStore, getUser, installApp, passwordProblem, recordLogin,
   revokeOwnSession, revokeUserSessions, setAppStatus, setCustomerStatus, setStaffRole, setUserStatus, toggleDiscount, uninstallApp, updateStore,
   createStore, isPlanId, isSlugAvailable, getTemplate, updatePlan, upsertProduct, verifyLogin, createTemplate, updateTemplate, setTemplateActive,
-  createConfigApp, updateApp, deleteConfigApp, findApp,
+  createConfigApp, updateApp, deleteConfigApp, findApp, restoreThemeVersion,
   type AppCategory, type PluginType, type OrderStatus, type PaymentStatus, type Section, type StoreCategory, type ThemeTokens,
 } from "@/lib/services";
 import {
@@ -270,6 +270,23 @@ export async function storeDomainAction(fd: FormData) {
   await audit(s, `store.domain_${op.data}`, store!.id, { host });
   refresh();
   done(fd, `${PORTAL}/stores/${store!.id}`, `domain_${op.data}`);
+}
+
+/** Support: put an earlier published design back, as the merchant's draft or straight live. */
+export async function storeThemeVersionAction(fd: FormData) {
+  const s = await requireSuperAdminPortal();
+  const id = storeId.safeParse(fd.get("storeId"));
+  const version = z.coerce.number().int().positive().safeParse(fd.get("version"));
+  const op = z.enum(["draft", "publish"]).safeParse(fd.get("op"));
+  if (!id.success || !version.success || !op.success) fail(fd, `${PORTAL}/stores`, "invalid");
+  try {
+    await restoreThemeVersion(id.data!, version.data!, { publish: op.data === "publish", by: { id: s.userId, name: `${s.name} (IND2B support)` } });
+  } catch {
+    fail(fd, `${PORTAL}/stores/${id.data}`, "not_found");
+  }
+  await audit(s, `store.theme_${op.data === "publish" ? "rollback" : "restore_draft"}`, id.data!, { version: version.data });
+  refresh();
+  done(fd, `${PORTAL}/stores/${id.data}`, op.data === "publish" ? "theme_rollback" : "theme_restore_draft");
 }
 
 export async function storeAppAction(fd: FormData) {

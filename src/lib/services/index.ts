@@ -3,7 +3,7 @@ import { connectDb } from "../db/connect";
 import { listPlans as listPlansFromDb } from "./plans";
 import { findApp, getTemplate, listAllApps, themeFromTemplate } from "./catalog";
 import {
-  type StoreDoc, CounterModel, DiscountModel, OrderModel, ProductModel, QuoteRequestModel, StoreModel, SubscriberModel,
+  type StoreDoc, CounterModel, DiscountModel, OrderModel, ProductModel, QuoteRequestModel, StoreModel, SubscriberModel, ThemeVersionModel,
 } from "../db/models";
 import type {
   AppDef, Customer, Discount, Order, OrderStatus, Product, QuoteRequest, Section, Store, StoreCategory, Subscriber, Theme,
@@ -38,9 +38,10 @@ const iso = (d: unknown) => (d instanceof Date ? d.toISOString() : typeof d === 
 
 function toStore(r: Raw | null): Store | undefined {
   if (!r) return undefined;
-  const { _id, createdAt, draftTheme, customDomain, logo, ...rest } = r;
+  const { _id, createdAt, draftTheme, customDomain, logo, launchedAt, ...rest } = r;
   return {
     ...(rest as Omit<Store, "id" | "createdAt">), id: String(_id), createdAt: iso(createdAt),
+    launchedAt: launchedAt instanceof Date ? launchedAt.toISOString() : undefined,
     draftTheme: (draftTheme as Theme | null) ?? undefined,
     customDomain: (customDomain as Store["customDomain"] | null) ?? undefined,
     logo: (logo as Store["logo"] | null) ?? undefined,
@@ -134,6 +135,11 @@ export async function updateStore(storeId: string, patch: Partial<Pick<Store, "n
   await connectDb();
   const $set: Record<string, unknown> = {};
   const $unset: Record<string, 1> = {};
+  // A store that becomes active for the first time counts as launched.
+  if (patch.status === "active") {
+    const cur = await StoreModel.findById(storeId, { launchedAt: 1 }).lean();
+    if (cur && !cur.launchedAt) $set.launchedAt = new Date();
+  }
   for (const [k, v] of Object.entries(patch)) {
     if (k === "settings") continue;
     if (v === undefined) { if (k === "customDomain" || k === "logo") $set[k] = null; } else $set[k] = v;
@@ -185,12 +191,68 @@ export async function saveDraftTheme(storeId: string, input: Pick<Theme, "sectio
   await StoreModel.updateOne({ _id: storeId }, { $set: { draftTheme } });
   return draftTheme;
 }
-export async function publishTheme(storeId: string) {                                                   // POST /stores/{id}/theme/publish
+/**
+ * Makes the draft the live design and keeps a copy in "themeVersions". Publishing does not open a store
+ * that is still in setup: the merchant launches it separately (launchStore).
+ * Returns the new theme and the JSON of history entries that were pruned (their images may now be unused).
+ */
+export async function publishTheme(storeId: string, by: { id: string; name: string } = { id: "system", name: "IND2B" }, note?: string) {   // POST /stores/{id}/theme/publish
   const s = await getStore(storeId);
   if (!s) throw new Error("not_found");
+  // Stores published before history existed: keep the design that was live until now as the first entry.
+  if (!(await ThemeVersionModel.exists({ storeId }))) {
+    await ThemeVersionModel.create({ _id: `tv_${storeId}_${s.theme.version}`, storeId, version: s.theme.version, theme: s.theme, publishedAt: new Date(s.createdAt), byId: "system", byName: "Before history" }).catch(() => {});
+  }
   const theme: Theme = { ...(s.draftTheme ?? s.theme), version: s.theme.version + 1 };
-  await StoreModel.updateOne({ _id: storeId }, { $set: { theme, draftTheme: null, ...(s.status === "setup" ? { status: "active" } : {}) } });
-  return theme;
+  await StoreModel.updateOne({ _id: storeId }, { $set: { theme, draftTheme: null } });
+  await ThemeVersionModel.updateOne({ _id: `tv_${storeId}_${theme.version}` },
+    { $set: { storeId, version: theme.version, theme, publishedAt: new Date(), byId: by.id, byName: by.name, ...(note ? { note } : {}) } }, { upsert: true });
+  const old = await ThemeVersionModel.find({ storeId }).sort({ version: -1 }).skip(THEME_HISTORY).lean();
+  if (old.length) await ThemeVersionModel.deleteMany({ _id: { $in: old.map((v) => v._id) } });
+  return { theme, pruned: JSON.stringify(old.map((v) => v.theme)) };
+}
+
+export const THEME_HISTORY = 20;
+export type ThemeVersionInfo = { version: number; publishedAt: string; byName: string; note?: string; pages: number; sections: number };
+export async function listThemeVersions(storeId: string): Promise<ThemeVersionInfo[]> {                 // GET /stores/{id}/theme/versions
+  await connectDb();
+  const rows = await ThemeVersionModel.find({ storeId }).sort({ version: -1 }).limit(THEME_HISTORY).lean();
+  return rows.map((v) => ({
+    version: v.version, publishedAt: iso(v.publishedAt), byName: v.byName ?? "", note: v.note,
+    pages: v.theme.customPages?.length ?? 0, sections: v.theme.sections?.length ?? 0,
+  }));
+}
+
+/**
+ * Puts an earlier published design back: into the draft (the merchant checks it in the editor and publishes),
+ * or straight live when `publish` is set (super admin support). Sections of plugins that are no longer
+ * installed are left out.
+ */
+export async function restoreThemeVersion(storeId: string, version: number, opts: { publish?: boolean; by?: { id: string; name: string } } = {}) {   // POST /stores/{id}/theme/versions/{v}/restore
+  await connectDb();
+  const s = await getStore(storeId);
+  const v = await ThemeVersionModel.findOne({ storeId, version }).lean();
+  if (!s || !v) throw new Error("not_found");
+  const owner = new Map((await listAllApps()).flatMap((a) => (a.sections ?? []).map((t) => [t, a.id] as const)));
+  const keep = (list: Section[] = []) => list.filter((x) => !owner.has(x.type) || s.installedApps.includes(owner.get(x.type)!));
+  const t = v.theme;
+  const draftTheme: Theme = {
+    ...t, version: s.theme.version, sections: keep(t.sections),
+    pages: Object.fromEntries(Object.entries(t.pages ?? {}).map(([k, list]) => [k, keep(list)])),
+    customPages: (t.customPages ?? []).map((p) => ({ ...p, sections: keep(p.sections) })),
+    brand: t.brand ?? {},
+  };
+  await StoreModel.updateOne({ _id: storeId }, { $set: { draftTheme } });
+  if (opts.publish) return (await publishTheme(storeId, opts.by, `Restored from version ${version}`)).theme;
+  return draftTheme;
+}
+
+/** Opens a store to shoppers. Until then the storefront shows "Opening soon" (the owner can preview it). */
+export async function launchStore(storeId: string) {                                                    // POST /stores/{id}/launch
+  await connectDb();
+  const res = await StoreModel.updateOne({ _id: storeId, status: "setup" }, { $set: { status: "active", launchedAt: new Date() } });
+  if (res.matchedCount === 0) throw new Error("not_in_setup");
+  return (await getStore(storeId))!;
 }
 export async function applyTemplate(storeId: string, templateId: string) {                               // POST /stores/{id}/theme/apply-template
   const s = await getStore(storeId);

@@ -32,6 +32,8 @@ export async function connectDb() {
         }
         const { ensureSuperAdmin } = await import("./bootstrap");
         await ensureSuperAdmin();
+        const { ensureMigrations } = await import("./migrate");
+        await ensureMigrations();
         return m;
       });
     cache.conn.catch(() => { cache.conn = undefined; });

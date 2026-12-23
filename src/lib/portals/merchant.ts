@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { listStoresForOwner, type Store } from "@/lib/services";
 import { ACTIVE_STORE_COOKIE } from "@/lib/auth/session";
 import { getSession, requireAnyRole } from "@/lib/auth/server";
+import { previewToken } from "@/lib/storefront/preview";
 
 /**
  * Every dashboard page and Server Action calls this. It proves the signed-in
@@ -37,6 +38,16 @@ export function storeUrl(store: Pick<Store, "slug" | "customDomain">) {
   if (!root || root === "localhost") return `/store/${store.slug}`;
   if (store.customDomain?.status === "verified") return `https://${store.customDomain.host}`;
   return `https://${store.slug}.${root}`;
+}
+
+/**
+ * Link the owner uses to look at their store. Before launch it is a signed preview link (valid 7 days),
+ * because shoppers only see "Opening soon"; afterwards the normal store address.
+ */
+export function storeViewUrl(store: Pick<Store, "id" | "slug" | "customDomain" | "status">, path = "/") {
+  const url = storeUrl(store);
+  if (store.status !== "setup") return path === "/" ? url : `${url}${path}`;
+  return `${url}/preview?t=${previewToken(store.id)}${path === "/" ? "" : `&to=${encodeURIComponent(path)}`}`;
 }
 
 export const storeHostLabel = (store: Pick<Store, "slug" | "customDomain">) =>

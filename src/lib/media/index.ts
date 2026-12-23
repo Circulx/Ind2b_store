@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { connectDb } from "../db/connect";
-import { MediaModel, ProductModel, StoreModel } from "../db/models";
+import { MediaModel, ProductModel, StoreModel, ThemeVersionModel } from "../db/models";
 import { mediaProvider } from "../config/env";
 import type { ImageRef, MediaItem } from "../types";
 import { ImageError, processImage } from "./process";
@@ -62,7 +62,8 @@ async function inUse(storeId: string, mediaId: string) {
   const s = await StoreModel.findById(storeId, { logo: 1, theme: 1, draftTheme: 1 }).lean();
   if (!s) return false;
   if (s.logo?.id === mediaId) return true;
-  const theme = JSON.stringify([s.theme, s.draftTheme]);
+  const history = await ThemeVersionModel.find({ storeId }, { theme: 1 }).lean();
+  const theme = JSON.stringify([s.theme, s.draftTheme, ...history.map((v) => v.theme)]);
   if (theme.includes(mediaId)) return true;
   // Images inside list settings (slides, logos, gallery) are stored by URL.
   const m = await MediaModel.findOne({ _id: mediaId, storeId }, { url: 1 }).lean();

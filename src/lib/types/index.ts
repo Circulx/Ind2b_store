@@ -36,7 +36,8 @@ export type Store = {
   ownerId: string;
   category: StoreCategory;
   plan: PlanId;
-  status: "active" | "setup" | "suspended";
+  status: "active" | "setup" | "suspended";   // setup: not launched yet, shoppers see "Opening soon"
+  launchedAt?: string;          // when the merchant opened the store to shoppers
   templateId: string;
   theme: Theme;                 // published theme
   draftTheme?: Theme;           // page-builder draft

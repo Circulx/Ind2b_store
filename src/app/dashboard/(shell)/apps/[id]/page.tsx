@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { getApp } from "@/lib/services";
 import { Banner, ButtonLink, Card, PageHeader, StatusPill, Tabs } from "@/components/ui";
-import { requireStore, storeUrl } from "@/lib/portals/merchant";
+import { requireStore, storeViewUrl } from "@/lib/portals/merchant";
 import { PluginSettingsForm } from "@/components/dashboard/plugin-settings-form";
 import { PluginActivityTab, PluginOverview } from "@/components/dashboard/plugin-home";
 import { savePluginSettingsAction } from "@/actions/dashboard";
@@ -39,7 +39,7 @@ export default async function PluginHome({ params, searchParams }: { params: Pro
         subtitle={app.summary}
         actions={installed ? <>
           {manifest.pages?.map((p) => <ButtonLink key={p.href} href={p.href} variant="secondary">{p.label}</ButtonLink>)}
-          <ButtonLink href={storeUrl(store)} external variant="secondary" icon="eye">View store</ButtonLink>
+          <ButtonLink href={storeViewUrl(store)} external variant="secondary" icon="eye">View store</ButtonLink>
         </> : undefined} />
       {sp.installed && <Banner tone="ok" icon="check-circle">{app.name} is installed. Review the settings below, then save.</Banner>}
       {!installed && <Banner>Install this plugin from the <a href="/dashboard/apps" className="font-semibold text-teal-700">Plugins page</a> to use it.</Banner>}

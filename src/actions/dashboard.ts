@@ -7,8 +7,9 @@ import { z } from "zod";
 import {
   applyTemplate, createDiscount, getPlan, getTemplate, isDomainTaken, deleteDiscount, deleteProduct, getApp, getProduct, installApp, setQuoteRequestStatus,
   toggleDiscount, uninstallApp, updateOrderStatus, updateStore, upsertProduct, savePluginSettings, setOrderShipping, setReviewReply, setReviewStatus,
-  type OrderStatus, type Product,
+  launchStore, listProducts, type OrderStatus, type Product,
 } from "@/lib/services";
+import { launchChecklist, readyToLaunch } from "@/lib/launch";
 import { emitPluginEvent } from "@/lib/plugins/runtime";
 import { cancelJobs } from "@/lib/plugins/jobs";
 import { optOutCart } from "@/lib/plugins/automations/abandoned-cart";
@@ -284,6 +285,19 @@ export async function applyTemplateAction(templateId: string) {
   await applyTemplate(store.id, templateId);
   await auditOwner(session, "template_applied", store.id, { templateId });
   redirect("/dashboard/editor?applied=1");
+}
+
+/* ------------------------------------------------------------------ launch */
+/** Opens the store to shoppers once the required launch steps are done. */
+export async function launchStoreAction() {
+  const { session, store } = await requireStore();
+  if (store.status !== "setup") redirect("/dashboard");
+  const products = await listProducts(store.id, { activeOnly: true });
+  if (!readyToLaunch(launchChecklist(store, products.length))) redirect("/dashboard?launch=incomplete");
+  await launchStore(store.id);
+  await auditOwner(session, "store_launched", store.id);
+  revalidatePath("/dashboard", "layout");
+  redirect("/dashboard?launched=1");
 }
 
 const domainSchema = z.string().trim().toLowerCase().regex(/^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/, "Enter a domain like www.yourbrand.in");
