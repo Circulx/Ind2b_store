@@ -21,7 +21,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         <KpiCard label="Stores" value={stats.stores} hint={`${stats.activeStores} live`} icon="store" />
         <KpiCard label="GMV, all stores" value={formatINRCompact(stats.gmvPaise)} hint={`${stats.orders} orders`} icon="rupee" />
         <KpiCard label="KYC waiting" value={stats.kycPending} hint={<Link href="/admin/kyc" className="font-semibold text-teal-700">Review</Link>} icon="shield" />
-        <KpiCard label="Plugins in review" value={stats.appsInReview} hint={<Link href="/admin/apps" className="font-semibold text-teal-700">Review</Link>} icon="layers" />
+        <KpiCard label="Plugins in review" value={stats.appsInReview} hint={<Link href="/superadmin/plugins" className="font-semibold text-teal-700">Review</Link>} icon="layers" />
       </div>
       <div className="grid gap-5 lg:grid-cols-2">
         <Card className="p-5"><h2 className="font-semibold">Stores by plan</h2>

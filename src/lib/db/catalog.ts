@@ -90,7 +90,7 @@ export const TEMPLATES: Template[] = [
 
 /* =====================================================================
  * Apps (plugins). Built-in apps are maintained by IND2B; third-party apps
- * go through review in /admin/apps. Each app declares the extension points
+ * go through review in /superadmin/plugins. Each app declares the extension points
  * it uses so the platform knows where it can run.
  * ===================================================================== */
 export const APPS: AppDef[] = [

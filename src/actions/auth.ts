@@ -65,7 +65,7 @@ export async function logIn(_prev: AuthState, formData: FormData): Promise<AuthS
   redirect(next.startsWith("/admin") ? homeFor(user.role) : next);
 }
 
-/** IND2B staff (admins and super admins) sign in at /admin/login. */
+/** IND2B staff (admins and super admins) sign in at /admin/login. Super admins are sent to /superadmin. */
 export async function staffLogIn(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const r = await checkCredentials(formData, "staff");
   if ("state" in r) return r.state;
@@ -73,8 +73,12 @@ export async function staffLogIn(_prev: AuthState, formData: FormData): Promise<
   if (!isStaff(user.role)) return { error: "Email or password is incorrect.", values: { email: user.email } };
   await startSession(user);
   await audit({ userId: user.id, name: user.name, email: user.email, role: user.role }, "auth.staff_login", user.id, { ip: ipFrom(await headers()) });
-  const next = safeNext(String(formData.get("next") ?? ""), "/admin");
-  redirect(next.startsWith("/admin") && !next.startsWith("/admin/login") ? next : "/admin");
+  const home = homeFor(user.role);
+  const next = safeNext(String(formData.get("next") ?? ""), home);
+  // Keep the caller inside the portal they opened (admin or superadmin), otherwise go to their home.
+  if (user.role === "superadmin" && next.startsWith("/superadmin") && !next.startsWith("/superadmin/login")) redirect(next);
+  if (user.role === "admin" && next.startsWith("/admin") && !next.startsWith("/admin/login")) redirect(next);
+  redirect(home);
 }
 
 const signupSchema = z.object({

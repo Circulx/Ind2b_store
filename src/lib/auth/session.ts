@@ -131,12 +131,16 @@ export function bearerToken(h: Headers): string | undefined {
 
 /** Where each role lands after sign-in. */
 export function homeFor(role: Role) {
-  return isStaff(role) ? "/admin" : "/dashboard";
+  if (role === "superadmin") return "/superadmin";
+  if (role === "admin") return "/admin";
+  return "/dashboard";
 }
 
-/** Where each role signs in. Staff use their own page at /admin/login. */
+/** Where each role signs in. Staff use their own page; super admins use the control centre. */
 export function loginPathFor(role: Role | undefined) {
-  return isStaff(role) ? "/admin/login" : "/login";
+  if (role === "superadmin") return "/superadmin/login";
+  if (role === "admin") return "/admin/login";
+  return "/login";
 }
 
 /** The store a merchant is currently managing in /dashboard (they can own several). */

@@ -12,8 +12,8 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   const superAdmin = session.role === "superadmin";
   // Admins only ever load figures of their own stores; platform figures are for super admins.
   const own = superAdmin ? null : await ownerCounts(session.userId);
-  const stats = superAdmin ? await platformStats() : { kycPending: 0, appsInReview: 0 };
-  const nav = adminNav(session.role).map((n) => (n.href === "/admin/kyc" && stats.kycPending ? { ...n, count: stats.kycPending } : n.href === "/admin/apps" && stats.appsInReview ? { ...n, count: stats.appsInReview } : n.href === "/admin/orders" && own?.toFulfil ? { ...n, count: own.toFulfil } : n));
+  const stats = superAdmin ? await platformStats() : { kycPending: 0 };
+  const nav = adminNav(session.role).map((n) => (n.href === "/admin/kyc" && stats.kycPending ? { ...n, count: stats.kycPending } : n.href === "/admin/orders" && own?.toFulfil ? { ...n, count: own.toFulfil } : n));
   return (
     <AppShell
       tone="dark"

@@ -116,6 +116,10 @@ export async function proxy(req: NextRequest) {
     );
     if (!allowed) {
       if (isApi) return secure(NextResponse.json({ error: "unauthorized" }, { status: 401 }), policy, isProd && https);
+      // Old URL: merchants install plugins from the store dashboard, not /admin.
+      if (session?.role === "merchant" && /^\/admin\/apps(\/|$)/.test(pathname)) {
+        return secure(NextResponse.redirect(new URL("/dashboard/apps", req.url)), policy, isProd && https);
+      }
       const login = area === "super" ? "/superadmin/login" : area === "staff" ? "/admin/login" : pathname.startsWith("/start") && !session ? "/signup" : "/login";
       const url = new URL(login, req.url);
       url.searchParams.set("next", pathname + search);
