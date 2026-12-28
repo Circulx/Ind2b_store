@@ -140,6 +140,65 @@ export function passwordChangedEmail(opts: { brand: Brand; name?: string; when: 
   return { subject: `Your ${brand.name} password was changed`, html: frame(brand, "Your password was reset and every device was signed out.", body), text };
 }
 
+/** Table of item names with a right-aligned value column (cart reminder, review request). */
+function itemRows(items: { label: string; value?: string; href?: string }[]) {
+  const rows = items.map((i) => `<tr>
+    <td style="padding:10px 0;border-bottom:1px solid #EAEDE7;font-family:${font};font-size:14px;line-height:20px;color:#2B3640">${i.href ? `<a href="${esc(i.href)}" style="color:#16202A;font-weight:600;text-decoration:underline">${esc(i.label)}</a>` : esc(i.label)}</td>
+    <td align="right" style="padding:10px 0 10px 12px;border-bottom:1px solid #EAEDE7;font-family:${font};font-size:14px;line-height:20px;color:#2B3640;white-space:nowrap">${esc(i.value ?? "")}</td></tr>`).join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px">${rows}</table>`;
+}
+
+/** Abandoned Cart Recovery: one reminder of a sequence. `message` is the merchant's text with variables already filled in. */
+export function cartReminderEmail(opts: {
+  brand: Brand; subject: string; message: string; items: { label: string; value: string }[]; total: string;
+  offerCode?: string; ctaUrl: string; stopUrl: string;
+}): Rendered {
+  const { brand } = opts;
+  const offer = opts.offerCode
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px"><tr><td style="border:1.5px dashed ${hex(brand.accent, PLATFORM_BRAND.accent)};border-radius:10px;padding:14px;text-align:center;font-family:${font};font-size:14px;color:#2B3640">
+        Use code <b style="font-family:${mono};font-size:17px;letter-spacing:1px;color:#16202A">${esc(opts.offerCode)}</b> at checkout</td></tr></table>`
+    : "";
+  const body = [
+    h1("Your cart is waiting"),
+    ...opts.message.split(/\n+/).filter(Boolean).map((l) => p(esc(l))),
+    itemRows([...opts.items, { label: "Total", value: opts.total }]),
+    offer,
+    button("Return to your cart", opts.ctaUrl, brand),
+    rule,
+    `<div style="height:16px;line-height:16px;font-size:0">&nbsp;</div>`,
+    small(`Not interested? <a href="${esc(opts.stopUrl)}" style="color:#56616C;text-decoration:underline">Stop reminders for this cart</a>.`),
+  ].join("");
+  const text = [
+    "Your cart is waiting", "", opts.message, "",
+    ...opts.items.map((i) => `- ${i.label}  ${i.value}`), `Total: ${opts.total}`, "",
+    ...(opts.offerCode ? [`Use code ${opts.offerCode} at checkout.`, ""] : []),
+    `Return to your cart: ${opts.ctaUrl}`, "", `Stop reminders for this cart: ${opts.stopUrl}`, "", "—", brand.footer,
+  ].join("\n");
+  return { subject: opts.subject, html: frame(brand, "Your items are saved. Pick up where you left off.", body), text };
+}
+
+/** Product Reviews: asks a shopper to rate what they bought. */
+export function reviewRequestEmail(opts: { brand: Brand; subject: string; name: string; orderNumber: number; products: { title: string; url: string }[]; reminder: boolean }): Rendered {
+  const { brand } = opts;
+  const hello = opts.name ? `Hi ${esc(opts.name.split(" ")[0]!)},` : "Hi,";
+  const lead = opts.reminder
+    ? `A quick reminder: your review of order #${opts.orderNumber} helps other shoppers and takes less than a minute.`
+    : `Thank you for shopping with ${esc(brand.name)}. How did you like order #${opts.orderNumber}? Tap a product to rate it.`;
+  const body = [
+    h1(opts.reminder ? "Got a minute to review your order?" : "How was your order?"),
+    p(hello), p(lead),
+    itemRows(opts.products.map((x) => ({ label: x.title, value: "★★★★★", href: x.url }))),
+    button(opts.products.length === 1 ? "Write a review" : "Review your first item", opts.products[0]!.url, brand),
+    small("You received this because you placed an order with this shop."),
+  ].join("");
+  const text = [
+    opts.reminder ? "Got a minute to review your order?" : "How was your order?", "",
+    opts.name ? `Hi ${opts.name.split(" ")[0]},` : "Hi,", "", lead.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&"), "",
+    ...opts.products.map((x) => `- ${x.title}: ${x.url}`), "", "—", brand.footer,
+  ].join("\n");
+  return { subject: opts.subject, html: frame(brand, "Rate what you bought. It takes less than a minute.", body), text };
+}
+
 /** Sent once the email is verified and the account exists. */
 export function welcomeEmail(opts: { brand: Brand; name: string; ctaLabel: string; ctaUrl: string; lines: string[] }): Rendered {
   const { brand } = opts;

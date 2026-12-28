@@ -20,7 +20,7 @@ export async function storeStatusAction(fd: FormData) {
   const store = await getStore(p.data.storeId);
   if (!store) return;
   if (p.data.action === "suspend" && !p.data.reason) return; // suspensions need a reason the merchant can act on
-  await updateStore(store.id, { status: p.data.action === "suspend" ? "suspended" : store.theme.version > 1 || store.kyc === "verified" ? "active" : "setup" });
+  await updateStore(store.id, { status: p.data.action === "suspend" ? "suspended" : store.launchedAt ? "active" : "setup" });
   await audit(s, `store.${p.data.action}`, store.id, { reason: p.data.reason });
   revalidatePath("/admin/stores");
   revalidatePath(`/admin/stores/${store.id}`);

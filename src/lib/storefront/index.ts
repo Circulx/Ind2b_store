@@ -5,15 +5,23 @@ import { getCustomerSession } from "../auth/customer";
 import { notFound } from "next/navigation";
 import { findDiscount, getProduct, getStoreByDomain, getStoreBySlug, listCollections, listProducts, type Product, type Store, type Variant } from "@/lib/services";
 import type { SectionContext } from "@/components/sections";
+import { previewCookie, previewSecondsLeft } from "./preview";
 
-/** Resolve the store for this request (subdomain, custom domain or /slug path). */
-export async function resolveStore(param: string): Promise<{ store: Store; base: string }> {
+/**
+ * Resolve the store for this request (subdomain, custom domain or /slug path).
+ * A store that is not launched yet is only served to its owner's preview (signed link → cookie);
+ * everyone else gets "not found", except where `closedOk` is set (the layout then shows "Opening soon").
+ */
+export async function resolveStore(param: string, opts: { closedOk?: boolean } = {}): Promise<{ store: Store; base: string; open: boolean; preview: boolean }> {
   const h = await headers();
   const store = param === "_d" ? await getStoreByDomain(h.get("x-ind2b-domain") ?? "") : await getStoreBySlug(param);
   if (!store || store.status === "suspended") notFound();
+  const preview = store.status === "setup" && previewSecondsLeft(store.id, (await cookies()).get(previewCookie(store.id))?.value) > 0;
+  const open = store.status === "active" || preview;
+  if (!open && !opts.closedOk) notFound();
   // On name.ind2b.com / custom domains links start at "/"; on ind2b.com/store/<slug> they carry the prefix.
   const base = h.has("x-ind2b-base") ? "" : `/store/${store.slug}`;
-  return { store, base };
+  return { store, base, open, preview };
 }
 
 /**

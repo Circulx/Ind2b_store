@@ -12,6 +12,8 @@ const OK: Record<string, string> = {
   domain_verify: "Custom domain marked as verified. The store is now served on it.",
   domain_unverify: "Custom domain set back to pending.",
   domain_remove: "Custom domain removed.",
+  theme_rollback: "That version is live again. The merchant's unpublished draft was replaced.",
+  theme_restore_draft: "That version is loaded as the merchant's draft. Shoppers still see the live design.",
   app_install: "Plugin installed on the store.",
   app_uninstall: "Plugin removed from the store.",
   order_status: "Order status changed.",

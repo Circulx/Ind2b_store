@@ -2,12 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import {
   applyTemplate, createDiscount, getPlan, getTemplate, isDomainTaken, deleteDiscount, deleteProduct, getApp, getProduct, installApp, setQuoteRequestStatus,
-  toggleDiscount, uninstallApp, updateOrderStatus, updateStore, upsertProduct, savePluginSettings, setOrderShipping, setReviewStatus,
-  type OrderStatus, type Product,
+  toggleDiscount, uninstallApp, updateOrderStatus, updateStore, upsertProduct, savePluginSettings, setOrderShipping, setReviewReply, setReviewStatus,
+  launchStore, listProducts, type OrderStatus, type Product,
 } from "@/lib/services";
+import { launchChecklist, readyToLaunch } from "@/lib/launch";
+import { emitPluginEvent } from "@/lib/plugins/runtime";
+import { cancelJobs } from "@/lib/plugins/jobs";
+import { optOutCart } from "@/lib/plugins/automations/abandoned-cart";
 import { TRACKING_ID, safeLink, sanitizeSettings, schemaFor } from "@/lib/plugins/registry";
 import { deleteUnusedMedia, resolveImages } from "@/lib/media";
 import { requireStore } from "@/lib/portals/merchant";
@@ -30,7 +35,8 @@ export async function setOrderStatus(orderId: string, current: OrderStatus, next
   const { session, store } = await requireStore();
   if (!NEXT_STATUS[current]?.includes(next)) throw new Error("invalid_transition");
   try {
-    await updateOrderStatus(store.id, orderId, current, next);
+    const order = await updateOrderStatus(store.id, orderId, current, next);
+    after(() => emitPluginEvent(store, { type: "order.status", order, from: current, to: next }));
     await auditOwner(session, "order_status", store.id, { orderId, from: current, to: next });
   } catch (e) {
     if (!(e instanceof Error && e.message === "status_changed")) throw e;   // someone else already changed it; just refresh
@@ -228,6 +234,30 @@ export async function reviewAction(id: string, status: "approved" | "rejected" |
   revalidatePath("/", "layout");
 }
 
+/** Product Reviews: the merchant's public reply under a review (empty text removes it). */
+export async function reviewReplyAction(id: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  const { session, store } = await requireStore();
+  if (!store.installedApps.includes("product-reviews")) return { error: "Install Product Reviews first." };
+  const reply = String(fd.get("reply") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 1000);
+  try { await setReviewReply(store.id, id, reply); } catch { return { error: "Review not found." }; }
+  await auditOwner(session, reply ? "review_replied" : "review_reply_removed", store.id, { id });
+  revalidatePath("/dashboard/reviews");
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Plugin home → Activity: stop a waiting background task (one reminder, or every reminder of a cart). */
+export async function cancelPluginJobAction(appId: string, jobId: string) {
+  const { session, store } = await requireStore();
+  if (!store.installedApps.includes(appId)) throw new Error("not_installed");
+  const cart = appId === "abandoned-cart" ? /^ac:(.+):\d$/.exec(jobId)?.[1] : undefined;
+  if (cart) await optOutCart(store.id, cart, "merchant");
+  else await cancelJobs(store.id, jobId, "Cancelled by the merchant");
+  await auditOwner(session, "plugin_job_cancelled", store.id, { appId, jobId });
+  revalidatePath(`/dashboard/apps/${appId}`);
+  revalidatePath("/dashboard/abandoned-carts");
+}
+
 /** Shiprocket plugin: courier and tracking number for an order. */
 export async function saveShippingAction(orderId: string, _prev: FormState, fd: FormData): Promise<FormState> {
   const { session, store } = await requireStore();
@@ -255,6 +285,19 @@ export async function applyTemplateAction(templateId: string) {
   await applyTemplate(store.id, templateId);
   await auditOwner(session, "template_applied", store.id, { templateId });
   redirect("/dashboard/editor?applied=1");
+}
+
+/* ------------------------------------------------------------------ launch */
+/** Opens the store to shoppers once the required launch steps are done. */
+export async function launchStoreAction() {
+  const { session, store } = await requireStore();
+  if (store.status !== "setup") redirect("/dashboard");
+  const products = await listProducts(store.id, { activeOnly: true });
+  if (!readyToLaunch(launchChecklist(store, products.length))) redirect("/dashboard?launch=incomplete");
+  await launchStore(store.id);
+  await auditOwner(session, "store_launched", store.id);
+  revalidatePath("/dashboard", "layout");
+  redirect("/dashboard?launched=1");
 }
 
 const domainSchema = z.string().trim().toLowerCase().regex(/^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/, "Enter a domain like www.yourbrand.in");

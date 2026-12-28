@@ -1,25 +1,22 @@
 import Link from "next/link";
 import { ORDER_STATUS, PAYMENT_STATUS, listOrders, listProducts, storeStats } from "@/lib/services";
-import { Banner, ButtonLink, Card, Icon, KpiCard, PageHeader, StatusPill, Table, Td, Th, formatINR, formatINRCompact } from "@/components/ui";
+import { Banner, Button, ButtonLink, Card, Icon, KpiCard, PageHeader, StatusPill, Table, Td, Th, formatINR, formatINRCompact } from "@/components/ui";
 import { BarChart } from "@/components/ui/bar-chart";
-import { requireStore, storeUrl } from "@/lib/portals/merchant";
+import { requireStore, storeHostLabel, storeUrl, storeViewUrl } from "@/lib/portals/merchant";
+import { launchChecklist, readyToLaunch } from "@/lib/launch";
+import { launchStoreAction } from "@/actions/dashboard";
 
 export const metadata = { title: "Home" };
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ welcome?: string }> }) {
-  const { welcome } = await searchParams;
+export default async function Home({ searchParams }: { searchParams: Promise<{ welcome?: string; launched?: string; launch?: string }> }) {
+  const { welcome, launched, launch } = await searchParams;
   const { session, store } = await requireStore();
   const [stats, orders, products] = await Promise.all([storeStats(store.id), listOrders(store.id), listProducts(store.id)]);
 
-  const checklist = [
-    { done: true, label: "Create your store", href: "/dashboard/settings" },
-    { done: products.length > 0, label: "Add your first product", href: "/dashboard/products/new" },
-    { done: store.theme.version > 1 || store.status === "active", label: "Customise and publish your theme", href: "/dashboard/editor" },
-    { done: store.installedApps.some((a) => a === "razorpay" || a === "cod"), label: "Set up payments", href: "/dashboard/apps" },
-    { done: Boolean(store.settings.phone && store.settings.address), label: "Add contact details and address", href: "/dashboard/settings" },
-    { done: store.kyc === "verified" || store.kyc === "pending", label: "Verify your business (KYC) to receive payouts", href: "/dashboard/settings#kyc" },
-  ];
+  const checklist = launchChecklist(store, products.filter((p) => p.status === "active").length);
   const doneCount = checklist.filter((c) => c.done).length;
+  const ready = readyToLaunch(checklist);
+  const inSetup = store.status === "setup";
   const labels = stats.dailySalesPaise.map((_, i) => {
     const d = new Date(Date.now() - (13 - i) * 864e5);
     return i % 2 === 1 ? "" : `${d.getDate()}/${d.getMonth() + 1}`;
@@ -28,8 +25,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   return (
     <div className="flex flex-col gap-6">
       {welcome && (
-        <Banner tone="ok" icon="check-circle" action={<a href={storeUrl(store)} target="_blank" rel="noopener" className="text-sm font-semibold text-teal-700">View your store</a>}>
-          <strong>{store.name}</strong> is ready. Finish the steps below and your store goes live for shoppers.
+        <Banner tone="ok" icon="check-circle" action={<a href={storeViewUrl(store)} target="_blank" rel="noopener" className="text-sm font-semibold text-teal-700">Preview your store</a>}>
+          <strong>{store.name}</strong> is created. Finish the steps below, then launch it to open it to shoppers.
+        </Banner>
+      )}
+      {launched && store.status === "active" && (
+        <Banner tone="ok" icon="check-circle" action={<a href={storeUrl(store)} target="_blank" rel="noopener" className="text-sm font-semibold text-teal-700">Open your store</a>}>
+          <strong>{store.name}</strong> is live at <span className="font-mono">{storeHostLabel(store)}</span>. Share the link to get your first order.
         </Banner>
       )}
       <PageHeader title={`Namaste, ${session.name.split(" ")[0]}`} subtitle="Here's what's happening in your store." actions={<>
@@ -37,24 +39,38 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
         <ButtonLink href="/dashboard/editor" icon="palette">Customise store</ButtonLink>
       </>} />
 
-      {doneCount < checklist.length && (
+      {(inSetup || doneCount < checklist.length) && (
         <Card className="p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-lg font-semibold">Set up your store</h2>
-              <p className="text-sm text-muted">{doneCount} of {checklist.length} steps done</p>
+              <h2 className="text-lg font-semibold">{inSetup ? "Launch your store" : "Finish setting up"}</h2>
+              <p className="text-sm text-muted">
+                {inSetup
+                  ? <>Shoppers see an &ldquo;Opening soon&rdquo; page until you launch. {doneCount} of {checklist.length} steps done.</>
+                  : `${doneCount} of ${checklist.length} steps done`}
+              </p>
             </div>
-            {store.status === "setup" && <StatusPill tone="warn">Not live yet</StatusPill>}
+            {inSetup && <StatusPill tone="warn">Not live yet</StatusPill>}
           </div>
+          {launch === "incomplete" && <p role="alert" className="mt-3 rounded-control bg-bad-50 p-2.5 text-sm text-bad">Finish the required steps first.</p>}
           <ol className="mt-4 flex flex-col divide-y divide-line-soft">
             {checklist.map((c) => (
-              <li key={c.label} className="flex items-center gap-3 py-2.5">
+              <li key={c.id} className="flex items-center gap-3 py-2.5">
                 <Icon name={c.done ? "check-circle" : "clock"} size={18} className={c.done ? "text-ok" : "text-muted"} />
-                <span className={c.done ? "flex-1 text-muted line-through" : "flex-1"}>{c.label}</span>
+                <span className={c.done ? "flex-1 text-muted line-through" : "flex-1"}>
+                  {c.label}{!c.done && !c.required && <span className="ml-2 text-xs text-muted">(recommended)</span>}
+                </span>
                 {!c.done && <Link href={c.href} className="text-sm font-semibold text-teal-700">Start</Link>}
               </li>
             ))}
           </ol>
+          {inSetup && (
+            <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+              <form action={launchStoreAction}><Button disabled={!ready} icon="rocket">Launch store</Button></form>
+              <a href={storeViewUrl(store)} target="_blank" rel="noopener" className="text-sm font-semibold text-teal-700">Preview first</a>
+              {!ready && <span className="text-xs text-muted">Finish the steps without &ldquo;recommended&rdquo; to launch.</span>}
+            </div>
+          )}
         </Card>
       )}
 

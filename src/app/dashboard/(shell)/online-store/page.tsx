@@ -2,7 +2,7 @@ import { listCollections, listProducts, getStoreBySlug, listTemplates } from "@/
 import type { SectionContext } from "@/components/sections";
 import { Banner, Button, ButtonLink, Card, Chip, Icon, PageHeader, StatusPill } from "@/components/ui";
 import { ThemeThumb } from "@/components/dashboard/theme-thumb";
-import { requireStore, storeUrl } from "@/lib/portals/merchant";
+import { requireStore, storeViewUrl } from "@/lib/portals/merchant";
 import { applyTemplateAction, removeDomain } from "@/actions/dashboard";
 import { DomainForm } from "@/components/dashboard/domain-form";
 
@@ -21,11 +21,12 @@ export default async function OnlineStore({ searchParams }: { searchParams: Prom
   }
   const ctx: SectionContext = { store: { id: store.id, name: store.name, slug: store.slug, settings: store.settings, installedApps: store.installedApps, logo: store.logo }, products, collections, base: "" };
   const current = TEMPLATES.find((t) => t.id === store.templateId);
+  const theme = store.draftTheme ?? store.theme;
   const subdomain = `${store.slug}.ind2b.com`;
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Online store" subtitle="Your theme, templates and domain." actions={<ButtonLink href={storeUrl(store)} external variant="secondary" icon="eye">View store</ButtonLink>} />
+      <PageHeader title="Online store" subtitle="Your theme, templates and domain." actions={<ButtonLink href={storeViewUrl(store)} external variant="secondary" icon="eye">View store</ButtonLink>} />
       {error === "premium" && <Banner>Premium templates need the Pro plan. <a href="/dashboard/settings#plan" className="font-semibold text-teal-700">Upgrade</a></Banner>}
 
       <Card className="grid gap-5 p-5 md:grid-cols-[1.3fr_1fr]">
@@ -42,6 +43,31 @@ export default async function OnlineStore({ searchParams }: { searchParams: Prom
             <ButtonLink href="/dashboard/editor" icon="palette">Customise</ButtonLink>
           </div>
         </div>
+      </Card>
+
+      <Card className="flex flex-col gap-4 p-5" id="pages">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="text-lg font-semibold">Pages</h2><p className="text-sm text-muted">Edit any page of your store, or add your own like About us or a size chart.</p></div>
+          <ButtonLink href="/dashboard/editor?page=new" variant="secondary" icon="plus">Add a page</ButtonLink>
+        </div>
+        <ul className="divide-y divide-line rounded-control border border-line">
+          {[
+            { label: "Home page", hint: "Banners, products and everything shoppers see first", view: "home", path: "/" },
+            { label: "Header & footer", hint: "Menu, announcement bar, footer links and social pages", view: "chrome", path: "/" },
+            { label: "Product page", hint: "Layout shared by every product", view: "product", path: null },
+            { label: "Collection page", hint: "Product grid, filters and text", view: "collection", path: "/collections/all" },
+            { label: "Cart page", hint: "Cart summary and what to show around it", view: "cart", path: "/cart" },
+            ...(theme.customPages ?? []).map((p) => ({ label: p.title, hint: `/pages/${p.handle}`, view: `custom:${p.id}`, path: `/pages/${p.handle}` })),
+          ].map((p) => (
+            <li key={p.view} className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <Icon name={p.view.startsWith("custom:") ? "file" : p.view === "chrome" ? "panel-top" : "layers"} className="text-teal-700" />
+              <div className="min-w-0 flex-1"><div className="font-medium">{p.label}</div><div className="truncate text-xs text-muted">{p.hint}</div></div>
+              {p.path && <a href={storeViewUrl(store, p.path)} target="_blank" rel="noopener" className="text-sm font-semibold text-muted hover:text-ink">View</a>}
+              <ButtonLink href={`/dashboard/editor?page=${encodeURIComponent(p.view)}`} size="sm" variant="secondary" icon="pencil">Edit</ButtonLink>
+            </li>
+          ))}
+        </ul>
+        {!(theme.customPages ?? []).length && <p className="text-xs text-muted">Your footer links to Shipping, Returns and Privacy pages. Until you make your own, shoppers see ready-made versions written from your store settings.</p>}
       </Card>
 
       <section className="flex flex-col gap-4">

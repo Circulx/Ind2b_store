@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { z } from "zod";
+import { emitPluginEvent } from "@/lib/plugins/runtime";
 import { pluginSettingsOf, submitReview } from "@/lib/services";
 import { backTo, resolveStore } from "@/lib/storefront";
 import { ipFrom, isSameOrigin, rateLimit } from "@/lib/security";
@@ -27,6 +28,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ store: 
   if (!parsed.data.title && !parsed.data.body) return go("invalid");
   try {
     const r = await submitReview(store, settings, parsed.data);
+    after(() => emitPluginEvent(store, { type: "review.submitted", review: { id: r.id, productId: parsed.data.productId, email: r.email, rating: parsed.data.rating, verified: r.verified } }));
     return go(r.published ? "published" : "sent");
   } catch (e) {
     const m = e instanceof Error ? e.message : "";

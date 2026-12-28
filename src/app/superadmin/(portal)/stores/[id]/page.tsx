@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getStore, getUser, listApps, listOrders, listPlans, listProducts } from "@/lib/services";
+import { getStore, getUser, listApps, listOrders, listPlans, listProducts, listThemeVersions } from "@/lib/services";
+import { storeTimeline } from "@/lib/security/audit";
+import { previewToken } from "@/lib/storefront/preview";
 import { storeCounts } from "@/lib/services/platform";
 import { Button, Card, Input, PageHeader, Select, StatusPill, Table, Td, Th, buttonClass, formatINR } from "@/components/ui";
 import { Icon } from "@/components/ui/icon";
@@ -13,7 +15,7 @@ import { storeLink } from "@/lib/portals/admin";
 import { requireSuperAdminPortal } from "@/lib/portals/superadmin";
 import { activeReveal } from "@/lib/security/privacy";
 import { RevealPanel, Sealed } from "@/components/superadmin/sealed";
-import { decideStoreKycAction, setStorePlanAction, setStoreStatusAction, storeAppAction, storeDomainAction } from "@/actions/superadmin-portal";
+import { decideStoreKycAction, setStorePlanAction, setStoreStatusAction, storeAppAction, storeDomainAction, storeThemeVersionAction } from "@/actions/superadmin-portal";
 
 export const metadata = { title: "Store" };
 
@@ -22,7 +24,13 @@ export default async function StoreControl({ params, searchParams }: { params: P
   const [session, { id }, sp] = await Promise.all([requireSuperAdminPortal(), params, searchParams]);
   const store = await getStore(id);
   if (!store) notFound();
-  const [orders, products, owner, counts, apps, plans, reveal] = await Promise.all([listOrders(store.id), listProducts(store.id), getUser(store.ownerId), storeCounts(store.id), listApps({ includeInReview: true }), listPlans(), activeReveal(session, store.id)]);
+  const [orders, products, owner, counts, apps, plans, reveal, versions, timeline] = await Promise.all([
+    listOrders(store.id), listProducts(store.id), getUser(store.ownerId), storeCounts(store.id), listApps({ includeInReview: true }), listPlans(),
+    activeReveal(session, store.id), listThemeVersions(store.id), storeTimeline(store.id),
+  ]);
+  const root = process.env.ROOT_DOMAIN && process.env.ROOT_DOMAIN !== "localhost" ? process.env.ROOT_DOMAIN : "ind2b.com";
+  // Support can look at a store that is not launched yet through a short preview link (1 hour).
+  const viewHref = store.status === "setup" ? `${storeLink(store.slug)}/preview?t=${previewToken(store.id, 3600)}` : storeLink(store.slug);
   const show = !!reveal;                                    // merchant data of this store revealed for this session
   const here = `/superadmin/stores/${store.id}`;
   const gmv = orders.filter((o) => o.status !== "cancelled" && o.status !== "returned").reduce((a, o) => a + o.totalPaise, 0);
@@ -33,9 +41,9 @@ export default async function StoreControl({ params, searchParams }: { params: P
       <PageHeader
         eyebrow={<Link href="/superadmin/stores" className="text-teal-700">← Stores</Link>}
         title={<span className="flex flex-wrap items-center gap-3">{store.name}<StatusPill tone={STORE_TONE[store.status]!}>{store.status}</StatusPill></span>}
-        subtitle={<span className="break-all font-mono text-sm">{store.slug}.ind2b.com</span>}
+        subtitle={<span className="break-all font-mono text-sm">{store.slug}.{root}{store.customDomain?.status === "verified" ? ` · ${store.customDomain.host}` : ""}</span>}
         actions={<>
-          <a href={storeLink(store.slug)} target="_blank" rel="noopener" className={buttonClass("secondary", "md")}><Icon name="eye" size={17} />View storefront</a>
+          <a href={viewHref} target="_blank" rel="noopener" className={buttonClass("secondary", "md")}><Icon name="eye" size={17} />{store.status === "setup" ? "Preview storefront" : "View storefront"}</a>
           <Link href={`/superadmin/orders?store=${store.id}`} className={buttonClass("secondary", "md")}><Icon name="receipt" size={17} />Orders</Link>
         </>} />
       <Flash sp={sp} />
@@ -56,6 +64,7 @@ export default async function StoreControl({ params, searchParams }: { params: P
               ["Contents", `${counts.products} products · ${counts.orders} orders · ${counts.discounts} discount codes · ${counts.shoppers} shopper accounts · ${counts.subscribers} subscribers · ${counts.quotes} quote requests`],
               ["GMV", <Sealed key="g" show={show} value={gmv} kind="money">{formatINR(gmv)}</Sealed>],
               ["Created", fmtDate(store.createdAt)],
+              ["Launched", store.launchedAt ? fmtDateTime(store.launchedAt) : "Not launched yet (shoppers see “Opening soon”)"],
             ]} />
           </Card>
 
@@ -89,6 +98,20 @@ export default async function StoreControl({ params, searchParams }: { params: P
                 );
               })}
             </ul>
+          </Card>
+
+          <Card>
+            <CardHead title="Timeline" sub="Launch, publishes, domain, plan and status changes, newest first." />
+            <ol className="divide-y divide-line-soft border-t border-line">
+              {timeline.map((t) => (
+                <li key={t.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-2.5 text-sm sm:px-5">
+                  <span className="w-36 shrink-0 whitespace-nowrap text-xs text-muted">{fmtDateTime(t.at)}</span>
+                  <span className="min-w-0 flex-1">{t.text}</span>
+                  <span className="text-xs text-muted">{t.actorName}</span>
+                </li>
+              ))}
+              {timeline.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted sm:px-5">Nothing recorded yet.</li>}
+            </ol>
           </Card>
 
           <Card>
@@ -186,6 +209,25 @@ export default async function StoreControl({ params, searchParams }: { params: P
               </div>
             </Card>
           )}
+
+          <Card>
+            <CardHead title="Published designs" sub="The last 20 publishes. Load one as the merchant's draft, or put it live straight away if the store is broken." />
+            <ul className="divide-y divide-line-soft border-t border-line">
+              {versions.map((v) => (
+                <li key={v.version} className="flex flex-wrap items-center gap-2 px-4 py-2.5 sm:px-5">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium">Version {v.version}{v.version === store.theme.version && <StatusPill tone="ok" className="ml-2">Live</StatusPill>}</div>
+                    <div className="text-xs text-muted">{fmtDateTime(v.publishedAt)} · {v.byName || "—"}{v.note ? ` · ${v.note}` : ""}</div>
+                  </div>
+                  {v.version !== store.theme.version && <>
+                    <ActionButton action={storeThemeVersionAction} fields={{ storeId: store.id, version: String(v.version), op: "draft", back: here }} label="As draft" confirm={`Load version ${v.version} as ${store.name}'s draft? Their unpublished changes are replaced.`} />
+                    <ActionButton action={storeThemeVersionAction} fields={{ storeId: store.id, version: String(v.version), op: "publish", back: here }} label="Put live" variant="danger" confirm={`Put version ${v.version} live on ${store.name} now? Shoppers see it immediately and the merchant's draft is replaced.`} />
+                  </>}
+                </li>
+              ))}
+              {versions.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted sm:px-5">No publishes recorded yet.</li>}
+            </ul>
+          </Card>
 
           <TransferStoreForm storeId={store.id} />
           <DeleteStoreForm storeId={store.id} slug={store.slug} />

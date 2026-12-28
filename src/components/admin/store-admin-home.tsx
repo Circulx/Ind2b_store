@@ -15,7 +15,7 @@ function todos(stores: Store[]): Todo[] {
   return stores.flatMap((s) => {
     const t: Todo[] = [];
     if (s.status === "suspended") t.push({ store: s, icon: "alert", text: "is suspended by IND2B. Shoppers cannot buy until a super admin restores it.", to: "/dashboard/settings", action: "Open" });
-    if (s.status === "setup") t.push({ store: s, icon: "palette", text: "is not live yet. Publish its design to open it.", to: "/dashboard/editor", action: "Design" });
+    if (s.status === "setup") t.push({ store: s, icon: "palette", text: "is not live yet. Finish the launch steps and launch it.", to: "/dashboard", action: "Launch" });
     if (s.kyc === "rejected") t.push({ store: s, icon: "shield", text: `KYC was rejected${s.kycNote ? `: ${s.kycNote}` : "."}`, to: "/dashboard/settings#kyc", action: "Fix KYC" });
     if (s.kyc === "not_started") t.push({ store: s, icon: "shield", text: "needs KYC documents before payouts can start.", to: "/dashboard/settings#kyc", action: "Add KYC" });
     return t;

@@ -74,8 +74,12 @@ export const CODE_PLUGIN_SCHEMAS: Record<string, PluginSchema> = {
     fields: [
       { key: "autoApprove", label: "Publish reviews without checking them first", kind: "toggle", hint: "Off: every review waits in Dashboard → Reviews until you approve it." },
       { key: "verifiedOnly", label: "Only customers who bought the product can review", kind: "toggle", hint: "Checked against the email on their past orders." },
+      { key: "requestEmails", label: "Email shoppers asking for a review", kind: "toggle", hint: "Sent automatically after you mark an order Delivered. Products they already reviewed are left out." },
+      { key: "requestDelayDays", label: "Ask for a review after (days from delivery)", kind: "number", min: 0, max: 60, step: 1 },
+      { key: "reminderDays", label: "Send one reminder after (days, 0 = no reminder)", kind: "number", min: 0, max: 60, step: 1, hint: "Only if they have not reviewed yet." },
+      { key: "requestSubject", label: "Review request email subject", kind: "text", maxLength: 120, hint: "Use {{name}}, {{store}} and {{order}}." },
     ],
-    defaults: { autoApprove: false, verifiedOnly: false },
+    defaults: { autoApprove: false, verifiedOnly: false, requestEmails: true, requestDelayDays: 3, reminderDays: 7, requestSubject: "How was your order from {{store}}?" },
   },
   "gst-invoice": {
     fields: [
@@ -91,9 +95,20 @@ export const CODE_PLUGIN_SCHEMAS: Record<string, PluginSchema> = {
     fields: [
       { key: "waitMinutes", label: "Count a cart as abandoned after (minutes)", kind: "number", min: 10, max: 10080, step: 5 },
       { key: "offerCode", label: "Discount code to offer (optional)", kind: "text", maxLength: 30, hint: "Create it first in Discounts." },
-      { key: "message", label: "Reminder message", kind: "textarea", maxLength: 600, hint: "Use {{name}}, {{items}}, {{link}} and {{offer}}. Sent by you through the email or WhatsApp buttons." },
+      { key: "autoEmail", label: "Email reminders automatically", kind: "toggle", hint: "The first email goes out once the cart counts as abandoned. Reminders stop as soon as the shopper orders or opts out." },
+      { key: "reminders", label: "Number of reminder emails", kind: "number", min: 1, max: 3, step: 1 },
+      { key: "repeatHours", label: "Hours between reminders", kind: "number", min: 1, max: 168, step: 1 },
+      { key: "offerLastOnly", label: "Show the discount code only in the last reminder", kind: "toggle", hint: "Shoppers who come back on their own do not need a discount." },
+      { key: "emailSubject", label: "Reminder email subject", kind: "text", maxLength: 120, hint: "Use {{name}} and {{store}}." },
+      { key: "emailMessage", label: "Reminder email text", kind: "textarea", maxLength: 600, hint: "Use {{name}}, {{items}} and {{store}}. The email adds the item list, the discount code and a button back to the cart." },
+      { key: "message", label: "WhatsApp / manual message", kind: "textarea", maxLength: 600, hint: "Use {{name}}, {{items}}, {{link}} and {{offer}}. Sent by you through the email or WhatsApp buttons on Abandoned carts." },
     ],
-    defaults: { waitMinutes: 60, offerCode: "", message: "Hi {{name}}, you left {{items}} in your cart. Your cart is saved: {{link}} {{offer}}" },
+    defaults: {
+      waitMinutes: 60, offerCode: "", autoEmail: true, reminders: 2, repeatHours: 24, offerLastOnly: true,
+      emailSubject: "{{name}}, your cart at {{store}} is waiting",
+      emailMessage: "Hi {{name}}, you left {{items}} in your cart at {{store}}. We saved it for you, so you can finish your order in a few taps.",
+      message: "Hi {{name}}, you left {{items}} in your cart. Your cart is saved: {{link}} {{offer}}",
+    },
   },
   "loyalty-points": {
     fields: [

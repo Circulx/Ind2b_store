@@ -2,6 +2,8 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { emitPluginEvent } from "@/lib/plugins/runtime";
 import { z } from "zod";
 import {
   addonOffers, cartTotals, chosenAddons, createOrder, getProduct, getStorePlugins, loyaltyBalance, loyaltyEarned, loyaltyOffer, pluginSettingsOf, recordLoyalty, setCartContact, unitPrice,
@@ -113,6 +115,9 @@ export async function placeOrder(storeParam: string, _prev: CheckoutState, formD
     const msg = e instanceof Error && e.message.startsWith("out_of_stock:") ? `${e.message.slice(13)} just sold out. Update your cart.` : "We couldn't place the order. Please try again.";
     return { errors: { form: msg }, values };
   }
+  const cartId = await currentCartId(store.id);
+  const placed = order;
+  after(() => emitPluginEvent(store, { type: "order.placed", order: placed, cartId }));
   await clearCart(store.id);
   const jar = await cookies();
   jar.delete(discountCookie(store.id));
@@ -135,5 +140,7 @@ export async function captureCartContact(storeParam: string, contact: { email?: 
   }).safeParse(contact);
   if (!parsed.success || (!parsed.data.email && !parsed.data.phone)) return;
   const cartId = await currentCartId(store.id);
-  if (cartId) await setCartContact(store.id, cartId, { ...parsed.data });
+  if (!cartId) return;
+  await setCartContact(store.id, cartId, { ...parsed.data });
+  if (parsed.data.email) after(() => emitPluginEvent(store, { type: "cart.contact", cartId }));
 }

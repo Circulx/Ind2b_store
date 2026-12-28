@@ -13,6 +13,8 @@ Nothing is kept in server memory, on the server's disk, or in the browser except
 | Email codes (sign-up, password reset; HMAC only) | `emailotps` (TTL) | sign-up / forgot-password | code verification |
 | Brute-force limits | `ratelimits` (TTL) | logins, sign-up, checkout, uploads | same |
 | Stores, settings, theme, domains, plugins | `stores` | /start, dashboard, admin, super admin | storefront, all consoles |
+| **Published designs, last 20 per store** (NEW) | `themeversions` | every Publish, super admin roll-back | editor History tab, super admin store page |
+| **One-time data updates already done** (NEW) | `metas` | server start | server start |
 | Products / orders / order numbers / discount codes | `products`, `orders`, `counters`, `discounts` | dashboard, checkout, super admin | storefront, dashboards |
 | Shopper accounts (per store) | `customers` | store register | store login, super admin |
 | **Shopping carts + applied discount code** (NEW) | `carts` (TTL 30 days) | add to cart, update cart, apply code | cart, checkout, header count; follows a signed-in shopper across devices |
@@ -23,6 +25,9 @@ Nothing is kept in server memory, on the server's disk, or in the browser except
 | **Store templates: tokens, sections, free/pro** (NEW) | `templates` | seeded from catalog defaults on first use | /templates, /start, dashboard online store, /admin, /superadmin |
 | **Plugin catalogue + listing status** (NEW) | `apps` | seeded from catalog defaults on first use; status set by /admin/apps, /superadmin/plugins | app store, home, dashboard, consoles |
 | Plugin review decision notes | `appreviews` | /admin/apps, /superadmin/plugins | consoles |
+| Plugin data: product reviews (with merchant reply), loyalty points | `reviews`, `loyalties` | storefront review form, checkout, dashboard Reviews | product pages, dashboard, plugin home Overview |
+| **Plugin background jobs** (NEW; cart reminders, review requests) | `pluginjobs` (TTL 90 days) | plugin events (checkout, order status, reviews) | runner: in-process every minute + /api/cron/plugin-jobs; plugin home Activity |
+| **Plugin activity log** (NEW; reminders sent, carts recovered, requests sent) | `pluginactivities` (TTL 180 days) | job runner, recover links, reviews | plugin home Overview + Activity, Abandoned carts |
 | Newsletter, quote requests | `subscribers`, `quoterequests` | storefront | dashboard |
 | Audit log | `auditlogs` | every staff action and sign-in | /admin/audit, /superadmin/audit |
 | **Super admin "Reveal merchant data" permissions** (NEW) | `privacyreveals` (TTL, 15 min) | /superadmin store or order page → Reveal | every super admin page that shows merchant data |
@@ -34,6 +39,18 @@ MongoDB the first time they are requested, and all at once by `npm run db:migrat
 src/lib/db/catalog.ts now only holds the DEFAULT templates, plugins and plans. They are inserted into `templates`,
 `apps` and `plans` the first time they are needed (only missing entries; saved changes are never overwritten),
 and every page reads them from MongoDB. A store keeps its own copy of its theme in `stores`.
+
+A theme (`stores.theme`, and `stores.draftTheme` while unpublished) holds `sections` (home page plus the
+announcement bar, header and footer shown on every page), optional `pages.product|collection|cart` (sections
+around the core block of that page), `customPages` (About, Contact… served at `/store/<slug>/pages/<handle>`)
+and `brand.faviconUrl`. List settings such as menus, slides and footer links are stored as a JSON array of rows;
+the older `a|b;c|d` text is still read. Themes without `pages` show only the core block on those pages.
+
+A new store has `status: "setup"`: shoppers see an "Opening soon" page (with a newsletter form) until the owner
+presses Launch store on the dashboard, which sets `status: "active"` and `launchedAt`. Publishing a design no
+longer makes a store live. The owner (and super admin support) can look at an unlaunched store through a signed
+preview link that expires (`/store/<slug>/preview?t=…`). Each Publish also saves a copy in `themeversions`;
+the super admin store page shows those copies and a timeline read from `auditlogs`.
 
 ## MongoDB for development
 Use an Atlas cluster, or run MongoDB in Docker (bound to this computer only; data survives restarts in the `ind2b-mongo-data` volume):
