@@ -40,6 +40,21 @@ src/lib/db/catalog.ts now only holds the DEFAULT templates, plugins and plans. T
 `apps` and `plans` the first time they are needed (only missing entries; saved changes are never overwritten),
 and every page reads them from MongoDB. A store keeps its own copy of its theme in `stores`.
 
+### Merchant: install or remove a plugin
+
+Merchants use **Dashboard → Apps** (`/dashboard/apps`). **Install** runs `installAppAction` → `installApp`:
+the plugin id is added to `stores.installedApps`; payment plugins (Razorpay, Cash on Delivery) also turn on the
+matching flag in `stores.settings.payments`. Plugins that need a higher plan (e.g. B2B Wholesale on Grow+) are
+blocked before any database write. Plugins with settings open their settings page after install.
+
+**Uninstall** runs `uninstallAppAction` → `uninstallApp`: the id is removed from `installedApps`; any theme/draft
+sections owned by that plugin are stripped; `stores.pluginSettings.<appId>` is cleared; queued rows in
+`pluginjobs` for that store and plugin are marked `cancelled`; payment plugins turn off their payment flag. At least
+one payment plugin must remain installed. Rules live in `src/lib/plugins/merchant-apps.ts`.
+
+Super admins publish or hide catalogue entries in `/superadmin/plugins`; that does not change what is already
+installed on a store.
+
 A theme (`stores.theme`, and `stores.draftTheme` while unpublished) holds `sections` (home page plus the
 announcement bar, header and footer shown on every page), optional `pages.product|collection|cart` (sections
 around the core block of that page), `customPages` (About, Contact… served at `/store/<slug>/pages/<handle>`)

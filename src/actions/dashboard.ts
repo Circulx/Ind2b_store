@@ -17,6 +17,7 @@ import { TRACKING_ID, safeLink, sanitizeSettings, schemaFor } from "@/lib/plugin
 import { deleteUnusedMedia, resolveImages } from "@/lib/media";
 import { requireStore } from "@/lib/portals/merchant";
 import { auditOwner } from "@/lib/security/audit";
+import { installBlockReason, uninstallBlockReason } from "@/lib/plugins/merchant-apps";
 
 /**
  * Every action re-checks the session and works only on the merchant's active
@@ -172,28 +173,41 @@ export async function toggleDiscountAction(code: string) {
 }
 
 /* ------------------------------------------------------------------ plugins (apps) */
-const PLAN_RANK = { starter: 0, grow: 1, pro: 2 } as const;
+function pluginAppsRedirect(code: "plan" | "payments" | "unknown" | "installed" | "removed") {
+  const q = code === "installed" || code === "removed" ? `ok=${code}` : `error=${code}`;
+  redirect(`/dashboard/apps?${q}`);
+}
+
 export async function installAppAction(appId: string) {
   const { session, store } = await requireStore();
   const app = await getApp(appId);
-  if (!app || app.status !== "published") throw new Error("unknown_app");
-  if (appId === "b2b-wholesale" && PLAN_RANK[store.plan] < PLAN_RANK.grow) redirect("/dashboard/apps?error=plan");
-  await installApp(store.id, appId);
-  await auditOwner(session, "plugin_installed", store.id, { appId });
+  const block = installBlockReason(store, app);
+  if (block === "unknown_app") pluginAppsRedirect("unknown");
+  if (block === "plan_required") pluginAppsRedirect("plan");
+  if (!block) {
+    await installApp(store.id, appId);
+    await auditOwner(session, "plugin_installed", store.id, { appId });
+  }
   revalidatePath("/dashboard/apps");
   revalidatePath("/dashboard/editor");
-  revalidatePath("/", "layout");                // the storefront shows the plugin straight away
-  // Plugins with settings open their settings page right after install.
-  if (schemaFor(app).fields.length) redirect(`/dashboard/apps/${appId}?installed=1`);
+  revalidatePath("/dashboard", "layout");
+  revalidatePath("/", "layout");
+  if (app && schemaFor(app).fields.length) redirect(`/dashboard/apps/${appId}?installed=1`);
+  pluginAppsRedirect("installed");
 }
+
 export async function uninstallAppAction(appId: string) {
   const { session, store } = await requireStore();
-  if (appId === "razorpay" && !store.installedApps.includes("cod")) redirect("/dashboard/apps?error=payments");
+  const block = uninstallBlockReason(store, appId);
+  if (block === "not_installed") pluginAppsRedirect("removed");
+  if (block === "last_payment") pluginAppsRedirect("payments");
   await uninstallApp(store.id, appId);
   await auditOwner(session, "plugin_removed", store.id, { appId });
   revalidatePath("/dashboard/apps");
   revalidatePath("/dashboard/editor");
+  revalidatePath("/dashboard", "layout");
   revalidatePath("/", "layout");
+  pluginAppsRedirect("removed");
 }
 
 /* ------------------------------------------------------------------ plugin settings */

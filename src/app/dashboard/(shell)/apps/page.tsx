@@ -12,8 +12,8 @@ const CAT: Record<AppCategory, { label: string; icon: IconName }> = {
   sales: { label: "Sales", icon: "cart" }, b2b: { label: "B2B", icon: "building" }, compliance: { label: "Compliance", icon: "file" }, support: { label: "Support", icon: "whatsapp" },
 };
 
-export default async function Apps({ searchParams }: { searchParams: Promise<{ cat?: string; error?: string }> }) {
-  const { cat, error } = await searchParams;
+export default async function Apps({ searchParams }: { searchParams: Promise<{ cat?: string; error?: string; ok?: string }> }) {
+  const { cat, error, ok } = await searchParams;
   const { store } = await requireStore();
   const apps = await listApps();
   const installed = apps.filter((a) => store.installedApps.includes(a.id));
@@ -22,8 +22,11 @@ export default async function Apps({ searchParams }: { searchParams: Promise<{ c
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Plugins" subtitle="Add features to your store. Plugins can add checkout options, page sections and dashboard tools." />
+      {ok === "installed" && <Banner tone="ok" icon="check">Plugin installed. Configure it below or open it from Installed.</Banner>}
+      {ok === "removed" && <Banner tone="ok" icon="check">Plugin removed. Its page sections and waiting jobs for your store were cleared.</Banner>}
       {error === "plan" && <Banner>The B2B Wholesale plugin is included in the Grow and Pro plans. <a href="/dashboard/settings#plan" className="font-semibold text-teal-700">Upgrade</a></Banner>}
-      {error === "payments" && <Banner>Keep at least one payment method. Install Cash on Delivery before removing Razorpay.</Banner>}
+      {error === "payments" && <Banner>Keep at least one payment plugin (Razorpay or Cash on Delivery). Install the other before removing this one.</Banner>}
+      {error === "unknown" && <Banner>This plugin is not available. Refresh the page or choose another.</Banner>}
 
       <section className="flex flex-col gap-3">
         <h2 className="font-semibold">Installed ({installed.length})</h2>

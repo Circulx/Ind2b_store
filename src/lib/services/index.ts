@@ -157,7 +157,16 @@ export async function installApp(storeId: string, appId: string) {
   const app = await getApp(appId);
   if (!app || app.status !== "published") throw new Error("unknown_app");
   await connectDb();
-  const res = await StoreModel.updateOne({ _id: storeId }, { $addToSet: { installedApps: appId } });
+  const store = await getStore(storeId);
+  if (!store) throw new Error("not_found");
+  const { paymentSettingsPatch } = await import("../plugins/merchant-apps");
+  const pay = paymentSettingsPatch(store, appId, true);
+  const $set: Record<string, unknown> = {};
+  if (pay) $set.settings = { ...store.settings, payments: { ...store.settings.payments, ...pay } };
+  const res = await StoreModel.updateOne(
+    { _id: storeId },
+    { $addToSet: { installedApps: appId }, ...(Object.keys($set).length ? { $set } : {}) },
+  );
   if (res.matchedCount === 0) throw new Error("not_found");
   return (await getStore(storeId))!;
 }
@@ -173,9 +182,23 @@ export async function uninstallApp(storeId: string, appId: string) {
     ...(t.pages ? { pages: Object.fromEntries(Object.entries(t.pages).map(([k, v]) => [k, keep(v ?? [])])) } : {}),
     ...(t.customPages ? { customPages: t.customPages.map((p) => ({ ...p, sections: keep(p.sections) })) } : {}),
   } : null);
+  const { paymentSettingsPatch } = await import("../plugins/merchant-apps");
+  const pay = paymentSettingsPatch(store, appId, false);
+  const settings = pay ? { ...store.settings, payments: { ...store.settings.payments, ...pay } } : store.settings;
   await StoreModel.updateOne({ _id: storeId }, {
-    $set: { installedApps: store.installedApps.filter((a) => a !== appId), theme: strip(store.theme), draftTheme: strip(store.draftTheme) },
+    $set: {
+      installedApps: store.installedApps.filter((a) => a !== appId),
+      theme: strip(store.theme),
+      draftTheme: strip(store.draftTheme),
+      ...(pay ? { settings } : {}),
+    },
+    $unset: { [`pluginSettings.${appId}`]: 1 },
   });
+  const { PluginJobModel } = await import("../db/models");
+  await PluginJobModel.updateMany(
+    { storeId, appId, status: "queued" },
+    { $set: { status: "cancelled", note: "Plugin removed", updatedAt: new Date() } },
+  );
   return (await getStore(storeId))!;
 }
 
