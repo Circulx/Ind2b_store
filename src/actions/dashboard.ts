@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
+import { notifyOrderShipped } from "@/lib/order-notify";
 import { z } from "zod";
 import {
-  applyTemplate, createDiscount, getPlan, getTemplate, isDomainTaken, deleteDiscount, deleteProduct, getApp, getProduct, installApp, setQuoteRequestStatus,
+  applyTemplate,   createDiscount, getPlan, getTemplate, getOrder, isDomainTaken, deleteDiscount, deleteProduct, getApp, getProduct, installApp, setQuoteRequestStatus,
   toggleDiscount, uninstallApp, updateOrderStatus, updateStore, upsertProduct, savePluginSettings, setOrderShipping, setReviewReply, setReviewStatus,
   launchStore, listProducts, type OrderStatus, type Product,
 } from "@/lib/services";
@@ -282,8 +283,22 @@ export async function saveShippingAction(orderId: string, _prev: FormState, fd: 
   if (!/^[A-Za-z0-9._\/-]{3,60}$/.test(trackingId)) return { error: "Enter the tracking number (letters and numbers).", fieldErrors: { trackingId: "Use letters, numbers, dash or slash" } };
   const tpl = String(app_trackingTemplate(store) ?? "");
   const trackingUrl = tpl.includes("{{id}}") ? tpl.replace("{{id}}", encodeURIComponent(trackingId)) : undefined;
-  try { await setOrderShipping(store.id, orderId, { courier, trackingId, trackingUrl }); } catch { return { error: "Order not found." }; }
-  await auditOwner(session, "order_shipped", store.id, { orderId });
+  let order;
+  try {
+    order = await getOrder(store.id, orderId);
+    if (!order) throw new Error("missing");
+    await setOrderShipping(store.id, orderId, { courier, trackingId, trackingUrl });
+    order = (await getOrder(store.id, orderId))!;
+  } catch { return { error: "Order not found." }; }
+  if (order.status === "unfulfilled") {
+    try {
+      const updated = await updateOrderStatus(store.id, orderId, "unfulfilled", "fulfilled");
+      after(() => emitPluginEvent(store, { type: "order.status", order: updated, from: "unfulfilled", to: "fulfilled" }));
+      order = updated;
+    } catch { /* keep saved shipping even if status change fails */ }
+  }
+  after(() => notifyOrderShipped(store, order));
+  await auditOwner(session, "order_shipped", store.id, { orderId, trackingId });
   revalidatePath(`/dashboard/orders/${orderId}`);
   return { ok: true };
 }

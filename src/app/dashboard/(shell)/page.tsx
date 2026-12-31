@@ -4,6 +4,7 @@ import { Banner, Button, ButtonLink, Card, Icon, KpiCard, PageHeader, StatusPill
 import { BarChart } from "@/components/ui/bar-chart";
 import { requireStore, storeHostLabel, storeUrl, storeViewUrl } from "@/lib/portals/merchant";
 import { launchChecklist, readyToLaunch } from "@/lib/launch";
+import { storeJourneySteps } from "@/lib/store-journey";
 import { launchStoreAction } from "@/actions/dashboard";
 
 export const metadata = { title: "Home" };
@@ -13,10 +14,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   const { session, store } = await requireStore();
   const [stats, orders, products] = await Promise.all([storeStats(store.id), listOrders(store.id), listProducts(store.id)]);
 
-  const checklist = launchChecklist(store, products.filter((p) => p.status === "active").length);
+  const activeCount = products.filter((p) => p.status === "active").length;
+  const checklist = launchChecklist(store, activeCount);
   const doneCount = checklist.filter((c) => c.done).length;
   const ready = readyToLaunch(checklist);
   const inSetup = store.status === "setup";
+  const journey = storeJourneySteps(store, activeCount, orders.length);
+  const journeyDone = journey.filter((j) => j.done).length;
   const labels = stats.dailySalesPaise.map((_, i) => {
     const d = new Date(Date.now() - (13 - i) * 864e5);
     return i % 2 === 1 ? "" : `${d.getDate()}/${d.getMonth() + 1}`;
@@ -71,6 +75,28 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
               {!ready && <span className="text-xs text-muted">Finish the steps without &ldquo;recommended&rdquo; to launch.</span>}
             </div>
           )}
+        </Card>
+      )}
+
+      {journeyDone < journey.length && (
+        <Card className="p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-semibold">Your website journey</h2>
+              <p className="text-sm text-muted">From products and pages to checkout and fulfilment — {journeyDone} of {journey.length} done.</p>
+            </div>
+            <ButtonLink href="/dashboard/online-store" variant="secondary" size="sm" icon="layers">Pages &amp; theme</ButtonLink>
+          </div>
+          <ol className="mt-4 flex flex-col divide-y divide-line-soft">
+            {journey.map((j) => (
+              <li key={j.id} className="flex items-center gap-3 py-2.5 text-sm">
+                <Icon name={j.done ? "check-circle" : "clock"} size={18} className={j.done ? "text-ok" : "text-muted"} />
+                <span className={j.done ? "flex-1 text-muted line-through" : "flex-1"}>{j.label}</span>
+                {!j.done && <Link href={j.href} className="font-semibold text-teal-700">Open</Link>}
+              </li>
+            ))}
+          </ol>
+          <p className="mt-3 border-t border-line pt-3 text-xs text-muted">Shoppers browse your home and product pages → cart → checkout → confirmation email. You fulfil orders and add tracking under Orders.</p>
         </Card>
       )}
 

@@ -23,6 +23,7 @@ export default async function CustomerLogin({ params, searchParams }: { params: 
       <CustomerLoginForm action={customerLogin.bind(null, slug)} next={next} forgotHref={`${base}/account/forgot-password`}
         notice={reset ? "Your password was changed. Sign in with your new password." : undefined} registerHref={`${base}/account/register${next ? `?next=${encodeURIComponent(next)}` : ""}`}
         demo={demo ? { email: demo.email, password: demo.password } : undefined} />
+      <p className="text-center text-sm text-muted">Guest order? <a href={`${base}/track`} className="font-semibold underline" style={{ color: "var(--store-primary)" }}>Track your order</a></p>
     </div>
   );
 }
