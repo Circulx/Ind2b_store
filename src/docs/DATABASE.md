@@ -55,6 +55,11 @@ one payment plugin must remain installed. Rules live in `src/lib/plugins/merchan
 Super admins publish or hide catalogue entries in `/superadmin/plugins`; that does not change what is already
 installed on a store.
 
+**Shopper journey:** browse themed pages (`stores.theme`) → product → cart → checkout (`placeOrder` → `orders`)
+→ confirmation email with a signed view link → guest **Track order** (`/track`, email + order number) or account
+orders. Merchants fulfil under `/dashboard/orders`, save courier/tracking (Shiprocket plugin), which marks the
+order fulfilled and emails the shopper.
+
 A theme (`stores.theme`, and `stores.draftTheme` while unpublished) holds `sections` (home page plus the
 announcement bar, header and footer shown on every page), optional `pages.product|collection|cart` (sections
 around the core block of that page), `customPages` (About, Contact… served at `/store/<slug>/pages/<handle>`)

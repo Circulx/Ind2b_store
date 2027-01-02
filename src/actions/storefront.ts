@@ -6,8 +6,10 @@ import { after } from "next/server";
 import { emitPluginEvent } from "@/lib/plugins/runtime";
 import { z } from "zod";
 import {
-  addonOffers, cartTotals, chosenAddons, createOrder, getProduct, getStorePlugins, loyaltyBalance, loyaltyEarned, loyaltyOffer, pluginSettingsOf, recordLoyalty, setCartContact, unitPrice,
+  addonOffers, cartTotals, chosenAddons, createOrder, getOrderByNumberAndEmail, getProduct, getStorePlugins, loyaltyBalance, loyaltyEarned, loyaltyOffer, pluginSettingsOf, recordLoyalty, setCartContact, unitPrice,
 } from "@/lib/services";
+import { notifyOrderPlaced } from "@/lib/order-notify";
+import { orderAccessToken, orderViewPath } from "@/lib/storefront/order-access";
 import { cartLines, clearCart, currentCartId, currentDiscount, discountCookie, readCart, resolveStore, setCartDiscount, writeCart } from "@/lib/storefront";
 import { ipFrom, rateLimit } from "@/lib/security";
 import { getCustomerSession } from "@/lib/auth/customer";
@@ -117,12 +119,36 @@ export async function placeOrder(storeParam: string, _prev: CheckoutState, formD
   }
   const cartId = await currentCartId(store.id);
   const placed = order;
-  after(() => emitPluginEvent(store, { type: "order.placed", order: placed, cartId }));
+  after(async () => {
+    await emitPluginEvent(store, { type: "order.placed", order: placed, cartId });
+    await notifyOrderPlaced(store, placed);
+  });
   await clearCart(store.id);
   const jar = await cookies();
   jar.delete(discountCookie(store.id));
   jar.set(`last_order_${store.id}`, order.id, { path: "/", httpOnly: true, sameSite: "lax", maxAge: 60 * 60 });
-  redirect(`${base}/orders/${order.id}`);
+  const token = orderAccessToken(store.id, order.id);
+  redirect(`${base}${orderViewPath(order.id, token)}`);
+}
+
+export type TrackOrderState = { errors?: Record<string, string>; values?: Record<string, string> };
+
+/** Guest track order: email + order number → signed order page. */
+export async function trackOrderAction(storeParam: string, _prev: TrackOrderState, formData: FormData): Promise<TrackOrderState> {
+  const { store, base } = await resolveStore(storeParam);
+  const limit = await rateLimit(`track:${store.id}:${ipFrom(await headers())}`, 30, 10 * 60);
+  if (!limit.ok) return { errors: { form: "Too many tries. Wait a few minutes and try again." } };
+  const values = { email: String(formData.get("email") ?? "").trim(), orderNumber: String(formData.get("orderNumber") ?? "").trim().replace(/^#/, "") };
+  const email = z.string().email("Enter the email you used at checkout.").safeParse(values.email);
+  const num = z.coerce.number().int().min(1001, "Enter your order number (e.g. 1042).").safeParse(values.orderNumber);
+  const errors: Record<string, string> = {};
+  if (!email.success) errors.email = email.error.issues[0]?.message ?? "Invalid email";
+  if (!num.success) errors.orderNumber = num.error.issues[0]?.message ?? "Invalid number";
+  if (Object.keys(errors).length || !num.success || !email.success) return { errors, values };
+  const order = await getOrderByNumberAndEmail(store.id, num.data, email.data);
+  if (!order) return { errors: { form: "We could not find an order with that email and number. Check and try again." }, values };
+  const token = orderAccessToken(store.id, order.id);
+  redirect(`${base}${orderViewPath(order.id, token)}`);
 }
 
 /**

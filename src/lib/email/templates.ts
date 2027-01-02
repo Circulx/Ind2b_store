@@ -199,6 +199,53 @@ export function reviewRequestEmail(opts: { brand: Brand; subject: string; name: 
   return { subject: opts.subject, html: frame(brand, "Rate what you bought. It takes less than a minute.", body), text };
 }
 
+const inr = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** Order placed: confirmation with line items and a signed view link. */
+export function orderConfirmationEmail(opts: {
+  brand: Brand; name: string; orderNumber: number; total: number; paymentLabel: string;
+  lines: { label: string; value: number }[]; trackUrl: string; trackOrderUrl: string;
+}): Rendered {
+  const { brand } = opts;
+  const hello = `Hi ${esc(opts.name.split(" ")[0]!)},`;
+  const body = [
+    h1(`Order #${opts.orderNumber} confirmed`),
+    p(hello),
+    p(`Thank you for shopping with ${esc(brand.name)}. We've received your order and will start preparing it soon.`),
+    itemRows([...opts.lines.map((l) => ({ label: l.label, value: inr(l.value) })), { label: "Total", value: inr(opts.total) }]),
+    p(`<b>Payment:</b> ${esc(opts.paymentLabel)}`),
+    button("View your order", opts.trackUrl, brand),
+    small(`Lost this email? <a href="${esc(opts.trackOrderUrl)}" style="color:#56616C;text-decoration:underline">Track your order</a> with your email and order number.`),
+  ].join("");
+  const text = [
+    `Order #${opts.orderNumber} confirmed`, "", hello.replace(/<[^>]+>/g, ""),
+    "", ...opts.lines.map((l) => `- ${l.label}  ${inr(l.value)}`), `Total: ${inr(opts.total)}`,
+    `Payment: ${opts.paymentLabel}`, "", `View your order: ${opts.trackUrl}`, "", `Track order: ${opts.trackOrderUrl}`, "", "—", brand.footer,
+  ].join("\n");
+  return { subject: `Order #${opts.orderNumber} confirmed — ${brand.name}`, html: frame(brand, `Order #${opts.orderNumber} is confirmed.`, body), text };
+}
+
+/** Courier and tracking number saved by the merchant. */
+export function orderShippedEmail(opts: {
+  brand: Brand; name: string; orderNumber: number; courier: string; trackingId: string; trackUrl: string; orderUrl: string;
+}): Rendered {
+  const { brand } = opts;
+  const body = [
+    h1(`Order #${opts.orderNumber} is on the way`),
+    p(`Hi ${esc(opts.name.split(" ")[0]!)},`),
+    p(`Your order from ${esc(brand.name)} has been shipped with <b>${esc(opts.courier)}</b>.`),
+    itemRows([{ label: "Tracking number", value: opts.trackingId }]),
+    button("Track parcel", opts.trackUrl, brand),
+    small(`<a href="${esc(opts.orderUrl)}" style="color:#56616C;text-decoration:underline">View order details</a>`),
+  ].join("");
+  const text = [
+    `Order #${opts.orderNumber} is on the way`, "",
+    `Courier: ${opts.courier}`, `Tracking: ${opts.trackingId}`, "",
+    `Track: ${opts.trackUrl}`, `Order: ${opts.orderUrl}`, "", "—", brand.footer,
+  ].join("\n");
+  return { subject: `Shipped: order #${opts.orderNumber} — ${brand.name}`, html: frame(brand, `Your parcel is on the way. Tracking: ${opts.trackingId}`, body), text };
+}
+
 /** Sent once the email is verified and the account exists. */
 export function welcomeEmail(opts: { brand: Brand; name: string; ctaLabel: string; ctaUrl: string; lines: string[] }): Rendered {
   const { brand } = opts;

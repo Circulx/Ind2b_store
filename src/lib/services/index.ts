@@ -348,6 +348,13 @@ export async function getOrder(storeId: string, id: string) {
   return toOrder(await OrderModel.findOne({ _id: id, storeId }).lean<Raw | null>());
 }
 
+/** Lookup by display order number (#1001) and shopper email (for Track order). */
+export async function getOrderByNumberAndEmail(storeId: string, number: number, email: string) {
+  await connectDb();
+  const esc = email.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return toOrder(await OrderModel.findOne({ storeId, number, "customer.email": { $regex: new RegExp(`^${esc}$`, "i") } }).lean<Raw | null>());
+}
+
 /**
  * Checkout. Stock is reserved line by line with a conditional update (only if
  * enough stock is left); if any line fails, earlier reservations are released.
